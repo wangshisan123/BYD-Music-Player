@@ -106,8 +106,38 @@ class MainActivity : CabinUi(), PlayerService.Events {
     override fun onCreate(state: Bundle?){
         super.onCreate(state)
         volumeControlStream=stream
-        window.addFlags(WindowManager.LayoutParams.FLAG_FULLSCREEN)
+        // 不再启用 FLAG_FULLSCREEN，避免比亚迪 DiLink 顶部日期/导航悬浮栏遮挡顶部导航栏
+        window.clearFlags(WindowManager.LayoutParams.FLAG_FULLSCREEN)
+        window.statusBarColor=0xff120f1e.toInt()
+        window.navigationBarColor=0xff120f1e.toInt()
         stage=FrameLayout(this)
+        stage.setOnApplyWindowInsetsListener { v, insets ->
+            val top=if(android.os.Build.VERSION.SDK_INT>=30){
+                insets.getInsets(android.view.WindowInsets.Type.systemBars() or android.view.WindowInsets.Type.displayCutout()).top
+            }else{
+                @Suppress("DEPRECATION") insets.systemWindowInsetTop
+            }
+            val bottom=if(android.os.Build.VERSION.SDK_INT>=30){
+                insets.getInsets(android.view.WindowInsets.Type.systemBars() or android.view.WindowInsets.Type.displayCutout()).bottom
+            }else{
+                @Suppress("DEPRECATION") insets.systemWindowInsetBottom
+            }
+            val left=if(android.os.Build.VERSION.SDK_INT>=30){
+                insets.getInsets(android.view.WindowInsets.Type.systemBars() or android.view.WindowInsets.Type.displayCutout()).left
+            }else{
+                @Suppress("DEPRECATION") insets.systemWindowInsetLeft
+            }
+            val right=if(android.os.Build.VERSION.SDK_INT>=30){
+                insets.getInsets(android.view.WindowInsets.Type.systemBars() or android.view.WindowInsets.Type.displayCutout()).right
+            }else{
+                @Suppress("DEPRECATION") insets.systemWindowInsetRight
+            }
+            if(v.paddingTop!=top || v.paddingBottom!=bottom || v.paddingLeft!=left || v.paddingRight!=right){
+                v.setPadding(left,top,right,bottom)
+                v.post { draw() }
+            }
+            insets
+        }
         setContentView(stage)
         stage.addOnLayoutChangeListener { _,l,t,r,b,ol,ot,or,ob ->
             if(r-l!=or-ol || b-t!=ob-ot) stage.post { draw() }
@@ -130,8 +160,7 @@ class MainActivity : CabinUi(), PlayerService.Events {
     }
     override fun onWindowFocusChanged(focus: Boolean) {
         super.onWindowFocusChanged(focus)
-        if(focus) window.decorView.systemUiVisibility=View.SYSTEM_UI_FLAG_FULLSCREEN or
-            View.SYSTEM_UI_FLAG_HIDE_NAVIGATION or View.SYSTEM_UI_FLAG_IMMERSIVE_STICKY
+        // 保持标准状态栏可见，防止车机系统栏直接压在「发现 / 排行榜 / 我的音乐」上
     }
     override fun onNewIntent(intent: Intent){
         super.onNewIntent(intent)

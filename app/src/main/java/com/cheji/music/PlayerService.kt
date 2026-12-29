@@ -10,6 +10,7 @@ import android.content.Context
 import android.content.Intent
 import android.content.IntentFilter
 import android.content.pm.ServiceInfo
+import android.graphics.Bitmap
 import android.graphics.drawable.Icon
 import android.media.AudioAttributes
 import android.media.AudioFocusRequest
@@ -477,6 +478,84 @@ class PlayerService : Service() {
     }
 
     // ------------------------------------------------------------ session / notification
+    @Volatile private var artKey: String = ""
+    @Volatile private var artBitmap: Bitmap? = null
+    @Volatile private var artLoadingKey: String = ""
+
+    private fun scaleArt(src: Bitmap, maxPx: Int = 320): Bitmap {
+        val w = src.width
+        val h = src.height
+        val longest = maxOf(w, h)
+        if (longest <= maxPx || w <= 0 || h <= 0) return src
+        val ratio = maxPx.toFloat() / longest.toFloat()
+        val tw = maxOf(1, (w * ratio).toInt())
+        val th = maxOf(1, (h * ratio).toInt())
+        return runCatching { Bitmap.createScaledBitmap(src, tw, th, true) }.getOrDefault(src)
+    }
+
+    private fun buildMetadata(cur: Song, art: Bitmap?): MediaMetadata {
+        val mb = MediaMetadata.Builder()
+            .putString(MediaMetadata.METADATA_KEY_TITLE, cur.title)
+            .putString(MediaMetadata.METADATA_KEY_ARTIST, cur.artist)
+            .putString(MediaMetadata.METADATA_KEY_ALBUM, cur.album)
+        val dur = getDuration()
+        if (dur > 0) mb.putLong(MediaMetadata.METADATA_KEY_DURATION, dur.toLong())
+        val url = cur.thumb.trim()
+        if (url.startsWith("http://") || url.startsWith("https://")) {
+            mb.putString(MediaMetadata.METADATA_KEY_ALBUM_ART_URI, url)
+            mb.putString(MediaMetadata.METADATA_KEY_ART_URI, url)
+        }
+        if (art != null && !art.isRecycled) {
+            mb.putBitmap(MediaMetadata.METADATA_KEY_ALBUM_ART, art)
+            mb.putBitmap(MediaMetadata.METADATA_KEY_ART, art)
+            mb.putBitmap(MediaMetadata.METADATA_KEY_DISPLAY_ICON, art)
+        }
+        return mb.build()
+    }
+
+    private fun currentArtFor(cur: Song): Bitmap? {
+        val key = cur.key()
+        if (key == artKey) {
+            val b = artBitmap
+            if (b != null && !b.isRecycled) return b
+        }
+        val cached = ImageLoader.getCached(cur.thumb)
+        if (cached != null && !cached.isRecycled) {
+            val scaled = scaleArt(cached)
+            artKey = key
+            artBitmap = scaled
+            return scaled
+        }
+        return null
+    }
+
+    private fun ensureArt(cur: Song) {
+        val key = cur.key()
+        val url = cur.thumb.trim()
+        if (key == artKey && artBitmap != null) return
+        if (!url.startsWith("http://") && !url.startsWith("https://")) {
+            artKey = ""
+            artBitmap = null
+            return
+        }
+        if (artLoadingKey == key) return
+        artLoadingKey = key
+        ImageLoader.loadBitmap(applicationContext, url) { bmp ->
+            handler.post {
+                if (artLoadingKey == key) artLoadingKey = ""
+                val active = current ?: return@post
+                if (active.key() != key) return@post
+                if (bmp == null || bmp.isRecycled) return@post
+                val scaled = scaleArt(bmp)
+                artKey = key
+                artBitmap = scaled
+                runCatching { session.setMetadata(buildMetadata(active, scaled)) }
+                val activePlaying = isPlaying()
+                Notifier.update(this, active, activePlaying && prepared, scaled)
+            }
+        }
+    }
+
     private fun updateSession(playing: Boolean) {
         try {
             session.setPlaybackState(buildState(playing))
@@ -484,18 +563,16 @@ class PlayerService : Service() {
             if (playing) handler.postDelayed(posUpdater, 1000)
             val cur = current
             if (cur != null) {
-                val mb = MediaMetadata.Builder()
-                    .putString(MediaMetadata.METADATA_KEY_TITLE, cur.title)
-                    .putString(MediaMetadata.METADATA_KEY_ARTIST, cur.artist)
-                    .putString(MediaMetadata.METADATA_KEY_ALBUM, cur.album)
-                val dur = getDuration()
-                if (dur > 0) mb.putLong(MediaMetadata.METADATA_KEY_DURATION, dur.toLong())
-                session.setMetadata(mb.build())
+                val art = currentArtFor(cur)
+                session.setMetadata(buildMetadata(cur, art))
+                if (art == null) ensureArt(cur)
                 VoiceStateReporter.report(applicationContext, playing, cur)
                 InstrumentReporter.reportSong(applicationContext, cur)
                 InstrumentReporter.reportState(applicationContext, playing)
             }
             if (cur == null) {
+                artKey = ""
+                artBitmap = null
                 session.setMetadata(null)
                 InstrumentReporter.reportStop(applicationContext)
                 stopForeground(STOP_FOREGROUND_REMOVE)
@@ -503,9 +580,9 @@ class PlayerService : Service() {
                 (getSystemService(NOTIFICATION_SERVICE) as NotificationManager).cancel(NOTIF_ID)
             } else if (!playing && !prepared) {
                 // 解析中：先让通知显示“缓冲中”
-                Notifier.update(this, current, false)
+                Notifier.update(this, current, false, currentArtFor(cur))
             } else {
-                Notifier.update(this, current, playing)
+                Notifier.update(this, current, playing, currentArtFor(cur))
             }
         } catch (e: Exception) {
             Log.w(TAG, "updateSession", e)
@@ -598,7 +675,7 @@ class PlayerService : Service() {
 
     // ------------------------------------------------------------ notification builder
     object Notifier {
-        fun update(svc: PlayerService, song: Song?, playing: Boolean) {
+        fun update(svc: PlayerService, song: Song?, playing: Boolean, art: Bitmap? = null) {
             try {
                 val open = Intent(svc, MainActivity::class.java)
                 open.flags = Intent.FLAG_ACTIVITY_SINGLE_TOP or Intent.FLAG_ACTIVITY_CLEAR_TOP
@@ -617,7 +694,8 @@ class PlayerService : Service() {
                     .setVisibility(Notification.VISIBILITY_PUBLIC)
                     .setOnlyAlertOnce(true)
                     .setShowWhen(false)
-                    .addAction(Notification.Action.Builder(Icon.createWithResource(svc, R.drawable.ic_prev), "上一首", prev).build())
+                if (art != null && !art.isRecycled) b.setLargeIcon(art)
+                b.addAction(Notification.Action.Builder(Icon.createWithResource(svc, R.drawable.ic_prev), "上一首", prev).build())
                     .addAction(Notification.Action.Builder(Icon.createWithResource(svc, if (playing) R.drawable.ic_pause else R.drawable.ic_play), if (playing) "暂停" else "播放", tog).build())
                     .addAction(Notification.Action.Builder(Icon.createWithResource(svc, R.drawable.ic_next), "下一首", next).build())
                     .setStyle(Notification.MediaStyle().setMediaSession(svc.getSession().sessionToken).setShowActionsInCompactView(0, 1, 2))

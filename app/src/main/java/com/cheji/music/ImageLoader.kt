@@ -18,9 +18,29 @@ object ImageLoader {
     private val cache=object:LruCache<String,Bitmap>(12*1024*1024){
         override fun sizeOf(key:String,value:Bitmap)=value.allocationByteCount
     }
-    private fun file(view:ImageView,url:String):File{
+    private fun file(context:android.content.Context,url:String):File{
         val hash=MessageDigest.getInstance("SHA-256").digest(url.toByteArray()).joinToString(""){"%02x".format(it)}
-        return File(File(view.context.cacheDir,"music-covers-v1").apply{mkdirs()},hash+".jpg")
+        return File(File(context.cacheDir,"music-covers-v1").apply{mkdirs()},hash+".jpg")
+    }
+    fun getCached(url:String?):Bitmap?{
+        val key=url?.trim().orEmpty()
+        if(key.isEmpty())return null
+        return cache.get(key)
+    }
+    /** 供 MediaSession / 通知栏异步获取专辑封面（复用同一内存+磁盘缓存）。 */
+    fun loadBitmap(context:android.content.Context,url:String?,onLoaded:(Bitmap?)->Unit){
+        val key=url?.trim().orEmpty()
+        if(key.isEmpty()){onLoaded(null);return}
+        cache.get(key)?.let{onLoaded(it);return}
+        val appCtx=context.applicationContext
+        workers.execute{
+            val bitmap=runCatching{
+                val target=file(appCtx,key)
+                cache.get(key)?:decode(target)?:download(key,target)
+            }.getOrNull()
+            if(bitmap!=null)cache.put(key,bitmap)
+            onLoaded(bitmap)
+        }
     }
     fun load(view:ImageView,url:String?){
         val key=url?.trim().orEmpty();view.tag=key
@@ -32,9 +52,10 @@ object ImageLoader {
             waiting.add(WeakReference(view))
             if(waiting.size>1)return
         }
+        val appCtx=view.context.applicationContext
         workers.execute{
             val bitmap=runCatching{
-                val target=file(view,key)
+                val target=file(appCtx,key)
                 cache.get(key)?:decode(target)?:download(key,target)
             }.getOrNull()
             if(bitmap!=null)cache.put(key,bitmap)
@@ -53,6 +74,18 @@ object ImageLoader {
         while(maxOf(bounds.outWidth,bounds.outHeight)/options.inSampleSize>680)options.inSampleSize*=2
         return BitmapFactory.decodeFile(file.path,options)
     }
+    private fun refererFor(url:String):String{
+        val low=url.lowercase()
+        return when{
+            low.contains("hdslb.com")||low.contains("bilibili.com")->"https://www.bilibili.com/"
+            low.contains("126.net")||low.contains("163.com")->"https://music.163.com/"
+            low.contains("kugou.com")->"https://www.kugou.com/"
+            low.contains("kuwo.cn")->"https://www.kuwo.cn/"
+            low.contains("migu.cn")||low.contains("12530.com")->"https://music.migu.cn/"
+            low.contains("douyinpic.com")||low.contains("qishui.com")->"https://www.qishui.com/"
+            else->"https://y.qq.com/"
+        }
+    }
     private fun download(url:String,target:File):Bitmap?{
         val temp=File(target.parentFile,target.name+".tmp")
         var connection:HttpURLConnection?=null
@@ -60,7 +93,7 @@ object ImageLoader {
             connection=URL(url).openConnection() as HttpURLConnection
             connection.connectTimeout=5000;connection.readTimeout=8000
             connection.setRequestProperty("User-Agent",Http.UA)
-            connection.setRequestProperty("Referer","https://y.qq.com/")
+            connection.setRequestProperty("Referer",refererFor(url))
             val bytes=connection.inputStream.use{it.readBytes(4*1024*1024+1)}
             if(bytes.size>4*1024*1024)return null
             temp.writeBytes(bytes)
