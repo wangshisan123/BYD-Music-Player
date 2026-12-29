@@ -20,8 +20,8 @@ android {
         applicationId = bydAppId ?: "com.cheji.music"
         minSdk = 24
         targetSdk = 34
-        versionCode = 21
-        versionName = "3.6.2"
+        versionCode = 22
+        versionName = "3.6.3"
         testInstrumentationRunner = "com.cheji.music.CabinChecks"
     }
 

@@ -17,9 +17,12 @@ open class CabinUi : Activity() {
     protected val ratio get() = stage.width.toFloat()/stage.height.coerceAtLeast(1)
     protected val square get() = ratio <= 1.32f
     protected val narrow get() = ratio <= .87f
+    protected val dockMode get() = !narrow && !square && ratio >= 1.50f
     protected val columns get() = when {
         narrow -> 2
         ratio <= 1.05f -> 3
+        dockMode && ratio < 2.0f -> 4
+        dockMode -> 5
         ratio <= 1.55f -> 4
         ratio < 1.95f -> 5
         else -> 6

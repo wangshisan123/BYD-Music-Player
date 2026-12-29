@@ -300,12 +300,20 @@ class MainActivity : CabinUi(), PlayerService.Events {
         }else stage.setBackgroundResource(Art.ambient)
         if(day)stage.put(View(this).apply{setBackgroundColor(if(home)0xcbfff8ed.toInt() else 0xfff4f3f0.toInt())})
         else if(home)stage.put(View(this).apply{setBackgroundColor(if(square||driving||fullLyrics)0x7708101a else 0x3308101a)})
-        val root=col()
-        stage.put(root)
-        root.add(header(),full,u(if(narrow)58 else 66))
-        val body=col().apply{pad(margin);if(!home)gravity=Gravity.TOP}
+        val useDock=!home && dockMode && track!=null
+        val content=col()
+        if(useDock){
+            val shell=row()
+            shell.add(leftDock(),u(300),full)
+            shell.add(content,0,full,1f)
+            stage.put(shell)
+        }else{
+            stage.put(content)
+        }
+        content.add(header(useDock),full,u(if(narrow)58 else 66))
+        val body=col().apply{pad(if(useDock)22 else margin);if(!home)gravity=Gravity.TOP}
         lyricsList=null;currentLyric=-1
-        root.add(body,full,0,1f)
+        content.add(body,full,0,1f)
         lyricViews=emptyList();lastLine=-2
         when{
             home && fullLyrics -> lyricsPage(body)
@@ -324,8 +332,11 @@ class MainActivity : CabinUi(), PlayerService.Events {
             visibleList=body.getChildAt(body.childCount-1) as? ListView
             anchors[rendered]?.let{(i,top)-> visibleList?.setSelectionFromTop(i/listCols,top)}
         }
-        if(track!=null || home)root.add(footer(home),full,u(if(home)if(driving)144 else 114 else 78))
-        else{progress=null;volume=null;speaker=null}
+        if(useDock){
+            // 播放控制已在左侧常驻坞展示，不再占用底部通栏高度
+        }else if(track!=null || home){
+            content.add(footer(home),full,u(if(home)if(driving)144 else 114 else 78))
+        }else{progress=null;volume=null;speaker=null}
         if(choosing.isNotEmpty()){
             stage.put(row().apply{
                 pad(12)
@@ -338,8 +349,98 @@ class MainActivity : CabinUi(), PlayerService.Events {
         updateProgress()
         textField?.let{if(draft!=null && draft!=it.text.toString()){it.setText(draft);it.setSelection(it.length())};if(focus)it.requestFocus()}
     }
-    private fun header()=row().apply{
-        pad(margin)
+    private fun sourceLabel(src:String)=when(src){
+        "wy"->"网易";"tx"->"QQ";"mg"->"咪咕";"kg"->"酷狗";"kw"->"酷我"
+        "qqian"->"千千";"5sing"->"5sing";"bili"->"B站";"soda"->"汽水"
+        else->""
+    }
+    /** 宽屏车机左侧常驻播放坞（参考 BYD DiLink 左控右览人体工学布局，不影响分屏/竖屏）。 */
+    private fun leftDock()=col().apply{
+        val song=track!!
+        val padX=u(16)
+        setPadding(padX,u(14),u(6),u(14))
+        val card=col().apply{
+            background=box(if(day)0xe6ffffff.toInt() else 0xc41a1529.toInt(),22)
+            val cp=u(16)
+            setPadding(cp,cp,cp,u(14))
+            gravity=Gravity.CENTER_HORIZONTAL
+            // 封面尺寸按可用高度自适应，确保矮屏横屏下播放控制键完整可见
+            val availH=(stage.height-stage.paddingTop-stage.paddingBottom-u(58)).coerceAtLeast(u(320))
+            val artSize=(availH-u(258)).coerceIn(u(96),u(216))
+            val cover=photo(song.thumb,Art.sun,16).apply{tap{expand()}}
+            add(cover,artSize,artSize)
+            space(10)
+            // 歌名 & 歌手 · 来源
+            add(text(song.title,18,paper,true).apply{
+                gravity=Gravity.CENTER_HORIZONTAL
+                maxLines=1
+                tap{expand()}
+            },full,u(26))
+            val srcTag=sourceLabel(song.source)
+            val subText=playHint.ifBlank{
+                if(srcTag.isNotEmpty()&&song.artist.isNotBlank())"${song.artist} · $srcTag"
+                else song.artist.ifBlank{srcTag}
+            }
+            add(text(subText,13,soft).apply{
+                gravity=Gravity.CENTER_HORIZONTAL
+                maxLines=1
+                tap{expand()}
+            },full,u(21))
+            add(Space(context),0,0,1f)
+            // 5 个高频快捷操作：队列 / 收藏 / 词 / 循环 / 更多
+            val actions=row()
+            actions.gravity=Gravity.CENTER_VERTICAL
+            actions.add(glyph(Art.sx_list,"播放队列",21,paper){drawer=true;draw()},0,u(40),1f)
+            actions.add(FrameLayout(context).apply{put(like(song),u(40),u(40))},0,u(40),1f)
+            actions.add(text("词",16,if(lyricMode==3)soft else ink,true,true).apply{
+                gravity=Gravity.CENTER
+                tap{showLyricsSettings()}
+            },0,u(40),1f)
+            actions.add(glyph(listOf(Art.sx_loop,Art.sx_one,Art.sx_shuffle)[lib.mode],"播放模式",20,if(lib.mode==0)paper else ink){
+                lib.mode=(lib.mode+1)%3;lib.settings();message(listOf("列表循环","单曲循环","随机播放")[lib.mode]);draw()
+            },0,u(40),1f)
+            actions.add(glyph(Art.sx_more,"更多操作",21,paper){choose(listOf(song))},0,u(40),1f)
+            add(actions,full,u(40))
+            space(4)
+            // 进度条 + 双端时长
+            val dur0=service?.getDuration()?.takeIf{it>0}?:(song.duration*1000)
+            val pos0=if(service?.isPrepared()==true)(service?.getPosition()?:0) else restoreMs
+            elapsed=text(timeLabel(pos0/1000),12,soft,false,true)
+            duration=text(timeLabel(dur0/1000),12,soft,false,true).apply{gravity=Gravity.END}
+            miniTime=null
+            progress=slider("播放进度",1000,if(dur0>0)(pos0*1000L/dur0).toInt() else 0,ink){p,end->
+                val dur=service?.getDuration()?.takeIf{it>0}?:((track?.duration?:0)*1000)
+                val pos=(dur*p.toLong()/1000).toInt()
+                if(end){
+                    restoreMs=pos
+                    service?.seekTo(pos)
+                    track?.let{resumeKey=it.key();lib.position(it.key(),pos,lastLine,lib.mode)}
+                }
+                elapsed?.text=timeLabel(pos/1000)
+            }
+            add(progress!!,full,u(24))
+            add(row().apply{
+                add(elapsed!!,0,full,1f)
+                add(duration!!,0,full,1f)
+            },full,u(17))
+            space(6)
+            // 大号播放控制
+            volume=null;speaker=null
+            val transport=row()
+            transport.gravity=Gravity.CENTER
+            transport.add(glyph(Art.sx_next,"上一首",28){skip(-1)}.apply{scaleX=-1f},u(58),u(54))
+            transport.space(8)
+            transport.add(glyph(if(isRunning)Art.sx_pause else Art.sx_play,if(isRunning)"暂停" else "播放",28,dark){toggle()}.apply{
+                background=box(paper,58)
+            },u(56),u(56))
+            transport.space(8)
+            transport.add(glyph(Art.sx_next,"下一首",28){skip(1)},u(58),u(54))
+            add(transport,full,u(58))
+        }
+        add(card,full,0,1f)
+    }
+    private fun header(useDock:Boolean=false)=row().apply{
+        pad(if(useDock)22 else margin)
         if(expanded){
             add(glyph(Art.sx_back,"收起",24){expand(false)}.apply{rotation=-90f},u(45))
             add(text(if(fullLyrics)"返回播放" else if(driving)"退出驾驶" else "收起",16,paper,true).apply{tap{onBackPressed()}},0,full,1f)
@@ -347,9 +448,11 @@ class MainActivity : CabinUi(), PlayerService.Events {
             add(glyph(Art.sx_list,"播放队列"){drawer=true;draw()},u(57))
             add(glyph(Art.sx_settings,"设置"){showSettingsMenu()},u(46))
         }else{
-            add(glyph(Art.sx_wave,"随行音乐",33,null){go(Page.DISCOVER)},u(33))
-            if(!narrow && ratio>1.05f)add(text(" 随行音乐",19,paper,true),u(if(square)113 else 130))
-            add(Space(context),0,full,1f)
+            if(!useDock){
+                add(glyph(Art.sx_wave,"随行音乐",33,null){go(Page.DISCOVER)},u(33))
+                if(!narrow && ratio>1.05f)add(text(" 随行音乐",19,paper,true),u(if(square)113 else 130))
+                add(Space(context),0,full,1f)
+            }
             listOf(Page.DISCOVER,Page.RANK,Page.MINE).forEach{p->
                 val on=page==p || p==Page.MINE && page==Page.SAVED
                 val tab=FrameLayout(context).apply{
@@ -357,7 +460,7 @@ class MainActivity : CabinUi(), PlayerService.Events {
                     if(on)put(View(context).apply{background=box(ink,3)},u(23),u(3),Gravity.BOTTOM or Gravity.CENTER_HORIZONTAL)
                     tap{go(p)}
                 }
-                add(tab,u((if(narrow)32 else 43)+p.label.length*20),u(48))
+                add(tab,u((if(narrow)32 else 40)+p.label.length*20),u(48))
             }
             add(Space(context),0,full,1f)
             add(row().apply{
@@ -956,7 +1059,7 @@ class MainActivity : CabinUi(), PlayerService.Events {
         body.add(strip,full,u(if(narrow)81 else if(square)96 else 88))
     }
     private fun discovery(body:LinearLayout){
-        shortcuts(body,false)
+        if(!(dockMode && track!=null))shortcuts(body,false)
         val bar=row()
         bar.add(text("精选歌单",19,paper,true),u(if(narrow)92 else 112))
         val srcChips=row()
@@ -1036,8 +1139,78 @@ class MainActivity : CabinUi(), PlayerService.Events {
         go(Page.MINE,Library.Mix("已缓存歌曲",cached.toMutableList()))
     }
     private fun mine(body:LinearLayout){
-        shortcuts(body,true)
         val cachedCount=AudioCache.stats(this).count
+        if(dockMode && track!=null){
+            // 双栏全屏：「最近播放」2 列×3 行卡片（对齐 QQ 车机高效点播路径）
+            if(lib.recent.songs.isNotEmpty()){
+                body.add(row().apply{
+                    add(text("最近播放",19,paper,true),wrap)
+                    add(glyph(Art.sx_right,"查看全部最近播放",18,soft),u(26))
+                    tap{go(Page.MINE,lib.recent)}
+                },full,u(42))
+                val recent6=lib.recent.songs.take(6)
+                for(r in 0 until (recent6.size+1)/2){
+                    val pair=row()
+                    for(c in 0 until 2){
+                        val idx=r*2+c
+                        if(c==1)pair.space(12)
+                        val s=recent6.getOrNull(idx)
+                        if(s!=null){
+                            pair.add(row().apply{
+                                background=box(surface,12)
+                                pad(8)
+                                add(photo(s.thumb,Art.night,8),u(44),u(44))
+                                space(10)
+                                add(col().apply{
+                                    add(text(s.title,15,paper,true),full,u(22))
+                                    add(text(s.artist,13,soft),full,u(18))
+                                },0,wrap,1f)
+                                tap{queue.clear();queue.addAll(lib.recent.songs);lib.index=idx;lib.saveQueue();play(idx)}
+                            },0,u(60),1f)
+                        }else{
+                            pair.add(Space(this),0,u(60),1f)
+                        }
+                    }
+                    body.add(pair,full,u(60))
+                    body.space(8)
+                }
+            }
+            body.add(row().apply{
+                add(text("本地歌单",19,paper,true),0,full,1f)
+                add(row().apply{
+                    background=box(glass,24)
+                    pad(12,0)
+                    add(text("已缓存 $cachedCount",14,soft))
+                    add(glyph(Art.sx_right,"查看已缓存歌曲",16,soft),u(22))
+                    tap{openCached()}
+                },wrap,u(36))
+                space(8)
+                if(lib.favorites.isNotEmpty()){
+                    add(row().apply{
+                        background=box(glass,24)
+                        pad(12,0)
+                        add(text("收藏 ${lib.favorites.size}",14,soft))
+                        add(glyph(Art.sx_right,"查看全部收藏",16,soft),u(22))
+                        tap{go(Page.SAVED)}
+                    },wrap,u(36))
+                    space(8)
+                }
+                add(pill("＋ 新建歌单",true){nameDialog()},wrap,u(36))
+            },full,u(50))
+            val dockLists=ArrayList<Library.Mix>(lib.lists)
+            if(lib.likes.songs.isNotEmpty())dockLists.add(lib.likes)
+            if(dockLists.isEmpty())empty(body,"新建一个歌单，收藏喜欢的歌曲")
+            else grid(body,dockLists.size){i->
+                val mix=dockLists[i]
+                card(mix.name,(if(mix.pinned)"置顶 · " else "")+"${mix.songs.size} 首",mix.songs.firstOrNull()?.thumb.orEmpty(),
+                    if(mix===lib.likes)Art.sun else Art.ocean,
+                    {if(mix.songs.isEmpty())go(Page.MINE,mix)else instantSongs(mix.songs,mix.name)}){go(Page.MINE,mix)}.apply{
+                        if(mix!==lib.likes)setOnLongClickListener{manage(mix);true}
+                    }
+            }
+            return
+        }
+        shortcuts(body,true)
         body.add(row().apply{
             add(text("本地歌单",20,paper,true),0,full,1f)
             add(row().apply{
