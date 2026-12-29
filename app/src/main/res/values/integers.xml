@@ -1,0 +1,5 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- 默认不声明三七分屏准入；仅在 values-v32 下置 1，对齐比亚迪 DiLink 启动器口径 -->
+    <integer name="byd_support_split_activity">0</integer>
+</resources>

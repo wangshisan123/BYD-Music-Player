@@ -1,0 +1,6 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="app_name">随行音乐</string>
+    <string name="wheel_key_service_label">方向盘按键控制</string>
+    <string name="wheel_key_service_desc">仅筛选方向盘播放/暂停、上一首、下一首按键，不读取任何车机数据</string>
+</resources>
