@@ -41,11 +41,18 @@
                 <category android:name="android.intent.category.APP_MUSIC" />
                 <category android:name="android.intent.category.DEFAULT" />
             </intent-filter>
+            <!-- 标准 Android 车载语音搜索入口（部分 DiLink / 语音助手走此通道） -->
+            <intent-filter>
+                <action android:name="android.media.action.MEDIA_PLAY_FROM_SEARCH" />
+                <category android:name="android.intent.category.DEFAULT" />
+            </intent-filter>
         </activity>
 
+        <!-- 对齐 BYD DiLink 小迪 EXTRA_SERVICE_NAME 跨进程可见性要求 -->
         <service
             android:name=".PlayerService"
-            android:exported="false"
+            android:exported="true"
+            android:stopWithTask="false"
             android:foregroundServiceType="mediaPlayback" />
 
         <!-- 比亚迪 DiLink 小迪语音定向广播接收器 -->

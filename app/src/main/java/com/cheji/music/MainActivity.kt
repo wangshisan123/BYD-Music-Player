@@ -168,6 +168,11 @@ class MainActivity : CabinUi(), PlayerService.Events {
         handleIntent(intent)
     }
     private fun handleIntent(input: Intent){
+        if(input.action==android.provider.MediaStore.INTENT_ACTION_MEDIA_PLAY_FROM_SEARCH){
+            val q=input.getStringExtra(android.app.SearchManager.QUERY)
+            VoiceReceiver.handleSearchQuery(this,q,input.extras)
+            return
+        }
         input.getStringExtra("query")?.takeIf { it.isNotBlank() }?.let {
             go(Page.SEARCH);drawer=false;picker=null;searchKind=Category.SONG;search(it)
         }

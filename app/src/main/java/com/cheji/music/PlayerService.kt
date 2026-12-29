@@ -135,6 +135,9 @@ class PlayerService : Service() {
             override fun onSkipToPrevious() = dispatchSkip(-1)
             override fun onSeekTo(pos: Long) = seekTo(pos.toInt())
             override fun onStop() = pause()
+            override fun onPlayFromSearch(query: String?, extras: android.os.Bundle?) {
+                VoiceReceiver.handleSearchQuery(applicationContext, query, extras)
+            }
             override fun onMediaButtonEvent(mediaButtonEvent: Intent): Boolean {
                 val key = if (Build.VERSION.SDK_INT >= 33) {
                     mediaButtonEvent.getParcelableExtra(Intent.EXTRA_KEY_EVENT, KeyEvent::class.java)

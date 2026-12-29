@@ -2,14 +2,14 @@
 <h1 align="center">BYD-Music-Player · 随行音乐</h1>
 <p align="center">面向比亚迪 DiLink 和安卓车机的免登录音乐播放器 · Android 7.0+ · Kotlin · 零第三方依赖</p>
 <p align="center">
-  <a href="https://github.com/wangshisan123/BYD-Music-Player/releases/download/v3.6.3/BYD-Music-Player-v3.6.3.apk"><b>下载 v3.6.3 APK</b></a>　·　
+  <a href="https://github.com/wangshisan123/BYD-Music-Player/releases/download/v3.6.4/BYD-Music-Player-v3.6.4.apk"><b>下载 v3.6.4 APK</b></a>　·　
   <a href="https://github.com/wangshisan123/BYD-Music-Player/releases">版本与校验文件</a>　·　
   <a href="https://github.com/wangshisan123/BYD-Music-Player/issues">反馈车型兼容性</a>
 </p>
 <p align="center">
   <a href="https://github.com/wangshisan123/BYD-Music-Player/actions/workflows/android.yml"><img src="https://github.com/wangshisan123/BYD-Music-Player/actions/workflows/android.yml/badge.svg" alt="Android CI"></a>
   <img src="https://img.shields.io/badge/Android-7.0%2B-3DDC84?logo=android&logoColor=white" alt="Android 7.0+">
-  <img src="https://img.shields.io/badge/Version-3.6.3%20(vc22)-blue" alt="Version 3.6.3">
+  <img src="https://img.shields.io/badge/Version-3.6.4%20(vc23)-blue" alt="Version 3.6.4">
   <img src="https://img.shields.io/badge/Dependencies-Zero-success" alt="Zero Dependencies">
 </p>
 
@@ -80,6 +80,10 @@
 真机/模拟器仪表测试源码位于 [CabinChecks.kt](app/src/androidTest/java/com/cheji/music/CabinChecks.kt)，覆盖本地歌单管理、分页去重、音频/歌词缓存与离线回放、`prepareAsync()` 超时看门狗、后台切歌与完播、试听过滤、比亚迪语音及仪表上报等路径。
 
 ## 版本说明
+
+### v3.6.4（versionCode 23）
+- **小迪语音搜索增强**：对齐 `EXTRA_SERVICE_NAME` 跨进程可见性（`PlayerService` 设为 `exported="true"` + `stopWithTask="false"`）。
+- **标准语音搜索兜底**：新增 `MEDIA_PLAY_FROM_SEARCH` Intent 入口与 `MediaSession.Callback.onPlayFromSearch()`。
 
 ### v3.6.3（versionCode 22）
 - **宽屏车机双栏布局（不影响分屏/竖屏）**：`ratio >= 1.50` 时启用「左控右览」双栏，左侧常驻播放坞（自适应封面、歌名/来源、5 个高频操作、双端时长进度条与大号播放键），去掉底部通栏释放列表空间；分屏/窄屏/竖屏自动回退原有单栏。

@@ -277,6 +277,26 @@ class VoiceReceiver : BroadcastReceiver() {
         private val CN_PREFIXES = listOf("播放一下", "给我播放", "我想听", "来一首", "放一首", "播放", "来首", "放首", "想听", "听听", "来听")
         private val EN_PREFIXES = listOf("play ", "play:", "song ", "search ")
 
+        /** 供 MediaSession.onPlayFromSearch 与 MEDIA_PLAY_FROM_SEARCH Intent 复用。 */
+        fun handleSearchQuery(ctx: Context, query: String?, extras: android.os.Bundle?) {
+            val appCtx = ctx.applicationContext
+            val q = query?.trim()?.takeIf { it.isNotEmpty() }
+                ?: extras?.getString(EXTRA_BYD_KEYWORDS)?.trim()?.takeIf { it.isNotEmpty() }
+                ?: extras?.getString(android.provider.MediaStore.EXTRA_MEDIA_TITLE)?.trim()?.takeIf { it.isNotEmpty() }
+            val art = extras?.getString(android.provider.MediaStore.EXTRA_MEDIA_ARTIST)?.trim()?.takeIf { it.isNotEmpty() }
+                ?: extras?.getString(EXTRA_BYD_ARTIST)?.trim()?.takeIf { it.isNotEmpty() }
+            val tags = extras?.getString(EXTRA_BYD_TAGS)?.trim()?.takeIf { it.isNotEmpty() }
+            Sources.POOL.execute {
+                runCatching {
+                    val receiver = VoiceReceiver()
+                    val lib = Library(appCtx)
+                    receiver.resolveAndPlay(appCtx, lib, q, art, tags)
+                }.onFailure {
+                    Log.w(TAG, "处理语音搜索播放异常: ${it.message}")
+                }
+            }
+        }
+
         /** 纯函数：小迪 NLU 槽位重解读（便于单元测试与真机回归断言）。 */
         fun interpretSlots(rawKeyword: String?, rawArtist: String?, rawTags: String?): ParsedVoice {
             val art = rawArtist?.trim()?.takeIf { it.isNotEmpty() }
