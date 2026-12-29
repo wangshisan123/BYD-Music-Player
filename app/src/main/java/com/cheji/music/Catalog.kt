@@ -62,6 +62,10 @@ object Catalog {
    }while(offset<cap)
    return out
   }
+  val prefix=entry.id.substringBefore(':',"")
+  if(prefix=="soda"||prefix=="kg"||prefix=="kw"){
+   return PlaylistSources.detail(prefix,id,cap,progress)
+  }
   return when(entry.kind){
    Category.ARTIST->songs(get("v1/artist/$id").optJSONArray("hotSongs"))
    Category.ALBUM->songs(get("v1/album/$id").optJSONArray("songs"))

@@ -967,7 +967,7 @@ object Sources {
             return Resolved().apply { ok = true; url = s.resolvedUrl; song = s; resolver = "本地缓存" }
         }
         peekCachedUrl(s)?.let { return it }
-        if (s.source.isNotBlank() && s.id.isNotBlank()) {
+        if (s.source.isNotBlank() && s.id.isNotBlank() && s.source != "soda") {
             if ("wy" == s.source) {
                 val ecs = ExecutorCompletionService<Resolved>(POOL)
                 val fDirect = ecs.submit(Callable {

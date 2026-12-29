@@ -39,6 +39,8 @@ class MainActivity : CabinUi(), PlayerService.Events {
     private val playlists=mutableListOf<PlaylistInfo>()
     private var more=true
     private var cat=10000000
+    private var plSource="tx"
+    private var wyCat="全部"
     private var chipOffset=0
     private val cats=linkedMapOf(10000000 to "全部",85 to "驾驶",6 to "流行",28 to "民谣",15 to "轻音乐",
         24 to "电子",136 to "经典",14 to "DJ",146 to "抖音热曲",165 to "国语",166 to "粤语",167 to "英语",11 to "摇滚",153 to "嘻哈")
@@ -60,6 +62,7 @@ class MainActivity : CabinUi(), PlayerService.Events {
     private var progress: ProgressBar?=null
     private var elapsed: TextView?=null
     private var duration: TextView?=null
+    private var miniTime: TextView?=null
     private val audio by lazy { getSystemService(AUDIO_SERVICE) as AudioManager }
     private val stream=AudioManager.STREAM_MUSIC
     private var volume: SeekBar?=null
@@ -373,6 +376,7 @@ class MainActivity : CabinUi(), PlayerService.Events {
         val timeline=row()
         elapsed=text("00:00",14,soft,true,true)
         duration=text(timeLabel(track?.duration?:0),14,soft,true,true)
+        miniTime=null
         progress=if(!home)ProgressBar(this@MainActivity,null,android.R.attr.progressBarStyleHorizontal).apply{
             max=1000
             progressTintList=android.content.res.ColorStateList.valueOf(ink)
@@ -408,7 +412,18 @@ class MainActivity : CabinUi(), PlayerService.Events {
                     add(photo(song.thumb),u(49),u(49));space(10)
                     add(col().apply{
                         add(text(song.title,17,paper,true),full,u(26))
-                        add(text(playHint.ifBlank{song.artist},14,soft),full,u(24))
+                        val sub=row()
+                        sub.add(text(playHint.ifBlank{song.artist},14,soft),0,full,1f)
+                        val dur0=service?.getDuration()?.takeIf{it>0}?:(song.duration*1000)
+                        val pos0=if(service?.isPrepared()==true)(service?.getPosition()?:0) else restoreMs
+                        val timeStr=if(dur0>0)"${timeLabel(pos0/1000)} / ${timeLabel(dur0/1000)}" else timeLabel(pos0/1000)
+                        miniTime=text(timeStr,12,soft,false,true).apply{
+                            gravity=Gravity.END or Gravity.CENTER_VERTICAL
+                            maxLines=1
+                        }
+                        sub.space(8)
+                        sub.add(miniTime!!,ViewGroup.LayoutParams.WRAP_CONTENT,full)
+                        add(sub,full,u(24))
                     },0,full,1f)
                     tap{expand()}
                 }
@@ -493,12 +508,14 @@ class MainActivity : CabinUi(), PlayerService.Events {
         if(reset){playlists.clear();listOffset=0;more=true}
         val start=listOffset
         val selected=cat
+        val src=plSource
+        val selectedWy=wyCat
         val token=++listToken
         val wasError=listProblem
         listProblem=false;listBusy=true
         if(reset||wasError)draw()
         Sources.POOL.execute{
-            val data=runCatching{Sources.getQqPlaylists(selected,start,20)}.getOrNull()
+            val data=runCatching{PlaylistSources.list(src,selected,selectedWy,start,20)}.getOrNull()
             ui.post{
                 if(token!=listToken||isDestroyed)return@post
                 listBusy=false
@@ -912,24 +929,48 @@ class MainActivity : CabinUi(), PlayerService.Events {
     private fun discovery(body:LinearLayout){
         shortcuts(body,false)
         val bar=row()
-        bar.add(text("精选歌单",19,paper,true),u(if(narrow)105 else 130))
-        val chips=row()
-        val strip=HorizontalScrollView(this).apply{isHorizontalScrollBarEnabled=false}
-        cats.forEach{(id,name)->
-            chips.add(pill(name,id==cat){
-                chipOffset=strip.scrollX
-                if(cat!=id){rememberScroll();visibleList=null;cat=id;anchors.remove(anchorKey());fetchLists(true)}
-            },wrap,u(38));chips.space(8)
+        bar.add(text("精选歌单",19,paper,true),u(if(narrow)92 else 112))
+        val srcChips=row()
+        PlaylistSources.sources.forEach{(code,label)->
+            srcChips.add(pill(label,plSource==code){
+                if(plSource!=code){
+                    rememberScroll();visibleList=null;plSource=code;chipOffset=0
+                    anchors.remove(anchorKey());fetchLists(true)
+                }
+            },wrap,u(36));srcChips.space(6)
         }
-        strip.addView(chips,wrap,full);strip.post{strip.scrollTo(chipOffset,0)}
-        strip.setOnScrollChangeListener{_,x,_,_,_->chipOffset=x}
-        bar.add(strip,0,full,1f)
-        body.add(bar,full,u(61))
+        val srcStrip=HorizontalScrollView(this).apply{isHorizontalScrollBarEnabled=false}
+        srcStrip.addView(srcChips,wrap,full)
+        bar.add(srcStrip,0,full,1f)
+        body.add(bar,full,u(48))
+        if(plSource=="tx"||plSource=="wy"){
+            val chips=row()
+            val strip=HorizontalScrollView(this).apply{isHorizontalScrollBarEnabled=false}
+            if(plSource=="tx"){
+                cats.forEach{(id,name)->
+                    chips.add(pill(name,id==cat){
+                        chipOffset=strip.scrollX
+                        if(cat!=id){rememberScroll();visibleList=null;cat=id;anchors.remove(anchorKey());fetchLists(true)}
+                    },wrap,u(36));chips.space(8)
+                }
+            }else{
+                PlaylistSources.wyCats.forEach{name->
+                    chips.add(pill(name,name==wyCat){
+                        chipOffset=strip.scrollX
+                        if(wyCat!=name){rememberScroll();visibleList=null;wyCat=name;anchors.remove(anchorKey());fetchLists(true)}
+                    },wrap,u(36));chips.space(8)
+                }
+            }
+            strip.addView(chips,wrap,full);strip.post{strip.scrollTo(chipOffset,0)}
+            strip.setOnScrollChangeListener{_,x,_,_,_->chipOffset=x}
+            body.add(strip,full,u(44))
+        }
         if(listProblem)notice(body,"歌单加载失败，已保留现有内容"){fetchLists(false)}
         if(playlists.isEmpty())return empty(body,if(listBusy)"正在加载歌单…" else "暂无歌单")
+        val src=plSource
         grid(body,playlists.size,next={if(more&&!listProblem&&!listBusy)fetchLists(false)}){i->
             val p=playlists[i]
-            entryCard(Entry(Category.LIST,"tx:"+p.id,p.title,p.cover,p.creator))
+            entryCard(Entry(Category.LIST,"$src:${p.id}",p.title,p.cover,p.creator))
         }
     }
     private fun ranks(body:LinearLayout){
@@ -1547,6 +1588,7 @@ class MainActivity : CabinUi(), PlayerService.Events {
             elapsed?.text=timeLabel(pos/1000)
         }
         if(dur>0)duration?.text=timeLabel(dur/1000)
+        miniTime?.text=if(dur>0)"${timeLabel(pos/1000)} / ${timeLabel(dur/1000)}" else timeLabel(pos/1000)
         progress?.isEnabled=dur>0
         if(service?.isPlaying()==true && android.os.SystemClock.elapsedRealtime()-lastSave>=5000){
             lastSave=android.os.SystemClock.elapsedRealtime()

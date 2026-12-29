@@ -9,7 +9,7 @@
 <p align="center">
   <a href="https://github.com/wangshisan123/BYD-Music-Player/actions/workflows/android.yml"><img src="https://github.com/wangshisan123/BYD-Music-Player/actions/workflows/android.yml/badge.svg" alt="Android CI"></a>
   <img src="https://img.shields.io/badge/Android-7.0%2B-3DDC84?logo=android&logoColor=white" alt="Android 7.0+">
-  <img src="https://img.shields.io/badge/Version-3.6.0%20(vc18)-blue" alt="Version 3.6.0">
+  <img src="https://img.shields.io/badge/Version-3.6.0%20(vc19)-blue" alt="Version 3.6.0">
   <img src="https://img.shields.io/badge/Dependencies-Zero-success" alt="Zero Dependencies">
   <a href="LICENSE"><img src="https://img.shields.io/badge/License-MIT-yellow" alt="MIT License"></a>
 </p>
@@ -24,10 +24,10 @@
 
 ## 核心功能
 
-- **多平台找歌**　支持歌曲、歌单、歌手、专辑四类搜索，聚合多音源（网易云、QQ 音乐、酷狗、酷我、咪咕、B 站纯音频流、5sing 等）；搜索结果和歌单列表临近底部自动分页去重，在线歌单最高支持载入 2000 首。
+- **多平台找歌与五源歌单**　支持歌曲、歌单、歌手、专辑四类搜索，聚合多音源（网易云、QQ 音乐、酷狗、酷我、咪咕、B 站纯音频流、5sing 等）；发现页精选歌单支持切换 **QQ / 网易 / 汽水（官方榜单，播放时跨源解析完整版）/ 酷狗 / 酷我** 五个来源；搜索结果和歌单列表临近底部自动分页去重，在线歌单最高支持载入 2000 首。
 - **边播边存与离线播放**　播放过的歌曲自动通过本地代理边播边存（默认上限 `512 MB`，LRU 淘汰，支持设置内调整或清理），同时提供歌词磁盘缓存（`20 MB` LRU）与封面磁盘缓存（`32 MB` LRU），断网也能秒开已缓存曲目。
 - **本地歌单与备份**　支持创建、置顶、排序、重命名、批量加歌与移除；支持通过系统文件选择器导出/导入 JSON 歌单备份（按歌单名合并、按来源和 ID 去重）。
-- **车机交互与驾驶模式**　自适应宽屏/近方形分屏布局，支持夜间/日间/跟随系统与三档字号；播放器提供大按钮「驾驶模式」、同步歌词（单行/三行/全屏/关闭）与播放队列拖动重排。
+- **车机交互与驾驶模式**　自适应宽屏/近方形分屏布局，支持夜间/日间/跟随系统与三档字号；底部播放条实时显示 `当前进度 / 总时长`；播放器提供大按钮「驾驶模式」、同步歌词（单行/三行/全屏/关闭）与播放队列拖动重排。
 - **稳定与低占用**　零第三方库，`MediaPlayer.prepareAsync()` 内置 12 秒超时看门狗，自动跳过失败曲目（可关闭，连续最多尝试 3 首），离线快速失败不阻塞车机界面。
 
 ## 比亚迪 DiLink / 小迪语音适配
@@ -87,7 +87,9 @@
 
 ## 版本说明
 
-### v3.6.0（versionCode 18）
+### v3.6.0（versionCode 19）
+- 新增发现页五源歌单切换（QQ / 网易 / 汽水官方榜单 / 酷狗 / 酷我），全部免登录直连。
+- 优化底部迷你播放条，在副标题右侧实时显示 `当前进度 / 总时长`。
 - 新增扩展免登录音源（咪咕、B 站纯音频 DASH 流、5sing）与试听片段过滤。
 - 新增边播边存音频缓存（512 MB LRU）、歌词磁盘缓存（20 MB LRU）与离线秒开。
 - 移植比亚迪 DiLink / 小迪语音控制、仪表上报与分屏适配，支持 `-PbydAppId` 白名单构建。
