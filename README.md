@@ -1,13 +1,20 @@
 <p align="center"><img src="app/src/main/res/mipmap-nodpi/ic_launcher.png" width="88" alt="随行音乐"></p>
 <h1 align="center">BYD-Music-Player · 随行音乐</h1>
-<p align="center">面向比亚迪 DiLink 和安卓车机的音乐播放器 · Android 7.0+ · Kotlin</p>
+<p align="center">面向比亚迪 DiLink 和安卓车机的免登录音乐播放器 · Android 7.0+ · Kotlin · 零第三方依赖</p>
 <p align="center">
   <a href="https://github.com/wangshisan123/BYD-Music-Player/releases/download/v3.6.0/BYD-Music-Player-v3.6.0.apk"><b>下载 v3.6.0 APK</b></a>　·　
-  <a href="https://github.com/wangshisan123/BYD-Music-Player/releases">版本和校验文件</a>　·　
+  <a href="https://github.com/wangshisan123/BYD-Music-Player/releases">版本与校验文件</a>　·　
   <a href="https://github.com/wangshisan123/BYD-Music-Player/issues">反馈车型兼容性</a>
 </p>
+<p align="center">
+  <a href="https://github.com/wangshisan123/BYD-Music-Player/actions/workflows/android.yml"><img src="https://github.com/wangshisan123/BYD-Music-Player/actions/workflows/android.yml/badge.svg" alt="Android CI"></a>
+  <img src="https://img.shields.io/badge/Android-7.0%2B-3DDC84?logo=android&logoColor=white" alt="Android 7.0+">
+  <img src="https://img.shields.io/badge/Version-3.6.0%20(vc18)-blue" alt="Version 3.6.0">
+  <img src="https://img.shields.io/badge/Dependencies-Zero-success" alt="Zero Dependencies">
+  <a href="LICENSE"><img src="https://img.shields.io/badge/License-MIT-yellow" alt="MIT License"></a>
+</p>
 
-随行音乐是一款免登录的车机音乐播放器。搜一首歌或一个歌单，加入自己的通勤歌单，下次上车点「继续播放」即可从上次的进度接着听。歌单和收藏保存在本机。
+随行音乐是一款专为车机设计的轻量化、免登录音乐播放器（安装包约 600 KB，零第三方依赖）。搜一首歌或一个歌单，加入自己的通勤歌单，下次上车点「继续播放」即可从上次进度接着听；所有歌单、收藏和缓存均保存在本机。
 
 ![随行音乐发现页，含继续播放、我喜欢、最近播放和精选歌单](screenshots/v36/home.png)
 
@@ -15,41 +22,85 @@
 | --- | --- |
 | ![日间模式](screenshots/v36/day.png) | ![本地歌单和收藏](screenshots/v36/mine.png) |
 
-截图来自 v3.6 设计迭代，左上角标识以发布版为准。
+## 核心功能
 
-## 在车上听歌
+- **多平台找歌**　支持歌曲、歌单、歌手、专辑四类搜索，聚合多音源（网易云、QQ 音乐、酷狗、酷我、咪咕、B 站纯音频流、5sing 等）；搜索结果和歌单列表临近底部自动分页去重，在线歌单最高支持载入 2000 首。
+- **边播边存与离线播放**　播放过的歌曲自动通过本地代理边播边存（默认上限 `512 MB`，LRU 淘汰，支持设置内调整或清理），同时提供歌词磁盘缓存（`20 MB` LRU）与封面磁盘缓存（`32 MB` LRU），断网也能秒开已缓存曲目。
+- **本地歌单与备份**　支持创建、置顶、排序、重命名、批量加歌与移除；支持通过系统文件选择器导出/导入 JSON 歌单备份（按歌单名合并、按来源和 ID 去重）。
+- **车机交互与驾驶模式**　自适应宽屏/近方形分屏布局，支持夜间/日间/跟随系统与三档字号；播放器提供大按钮「驾驶模式」、同步歌词（单行/三行/全屏/关闭）与播放队列拖动重排。
+- **稳定与低占用**　零第三方库，`MediaPlayer.prepareAsync()` 内置 12 秒超时看门狗，自动跳过失败曲目（可关闭，连续最多尝试 3 首），离线快速失败不阻塞车机界面。
 
-- **找歌**　搜索歌曲、歌单、歌手或专辑。搜索结果和歌单列表接近底部时自动加载下一页。
-- **整理歌单**　创建、置顶和排序本地歌单，批量添加曲目，导入或导出 JSON 备份。
-- **播放**　查看同步歌词，调整播放队列，切换驾驶模式。可在设置中调整字号、主题和缓存容量。
-- **车机控制**　支持标准媒体键，提供比亚迪小迪语音、仪表信息和分屏适配。具体表现取决于车型、系统版本和车机授予的权限。
+## 比亚迪 DiLink / 小迪语音适配
+
+- **语音控制**　支持 `com.byd.action.AUTOVOICE_*` 广播与 NLU 槽位解析（点播、随机、我喜欢、最近播放、已缓存、推荐），本地优先、未命中自动回退在线聚合搜索；启动时自动向 `com.byd.autovoice` 注册并去重上报播放状态。
+- **仪表与分屏**　内置 `InstrumentReporter`（A/B 双链路独立降级）及 DiLink 分屏元数据适配，非比亚迪设备静默停用，不影响通用安卓车机。
+- **白名单包名构建（可选）**　默认发布包名为 `com.cheji.music`。如需在部分比亚迪车机上通过白名单包名出现在原生媒体源列表或接收小迪语音路由，可在本地构建时指定 `-PbydAppId`：
+
+  ```sh
+  ./gradlew :app:exportApk -PbydAppId=com.netease.cloudmusic.iot
+  ```
+
+  > 提示：具体表现取决于车型、DiLink 版本和车机授予的权限，本项目尚未在全部比亚迪实车上完成验证。
 
 ## 安装与升级
 
-1. 停车后，从上方下载通用版 APK。需要 Android 7.0 或更高版本，且车机允许安装第三方应用。
-2. 通过车机支持的方式打开 APK。已安装同包名、同签名版本的用户请先在设置中导出歌单，再尝试覆盖安装。卸载可能丢失本机数据。
-3. 首次使用无需注册。普通播放无需开启无障碍服务。如果方向盘按键无法控制播放，可在系统无障碍设置里选择是否开启「方向盘按键控制」。该服务用来处理播放、暂停和切歌按键。
+1. 停车后，从上方下载通用版 APK（最低要求 Android 7.0，且车机允许安装第三方应用）。
+2. 通过车机支持的方式打开 APK。已安装同包名、同签名版本的用户请先在设置中导出歌单备份，再覆盖安装；卸载会清除本机数据。
+3. 首次使用无需注册。普通播放无需无障碍服务；如果方向盘按键无法控制播放，可在系统无障碍设置里按需开启「方向盘按键控制」。
 
-这是独立第三方项目，与比亚迪官方无关联。尚未在比亚迪实车上完整验证本次公开构建。反馈时请注明车型、DiLink 版本、屏幕方向和复现步骤，请隐去车架号、账号等个人信息。
+这是独立第三方项目，与比亚迪官方无关联。反馈兼容性问题时请注明车型、DiLink 版本、屏幕方向和复现步骤，并隐去车架号、账号等个人信息。
 
-## 数据和在线服务
+## 数据与在线服务
 
-搜索与播放会向第三方服务发送搜索词或曲目信息。在线内容的可用性取决于网络、所在地区和服务授权。公开版不含千千音乐和 CYAPI 通道，部分搜索结果、播放来源及歌词可能与本地开发版不同。请遵守各服务的使用条款，仅使用有权访问的内容。
-
-歌单备份包含歌单、收藏和排序，不含音频、播放地址、队列或历史记录。清除应用数据前请保存好备份。
+- 搜索与播放会向第三方音乐服务发送搜索词或曲目信息，在线内容的可用性取决于网络、所在地区和服务授权。
+- **公开版说明**：为保护个人配置与合规性，公开仓库不包含千千音乐和 CYAPI 通道，部分搜索结果、播放来源及歌词可能与个人本地构建存在差异。请遵守各服务条款，仅使用有权访问的内容。
+- JSON 歌单备份仅包含歌单、收藏和排序，不包含音频文件、临时播放地址、播放队列或历史记录。
 
 ## 从源码构建
 
-安装 JDK 21 和 Android SDK 34，设置 ANDROID_HOME 或在本机 local.properties 中配置 sdk.dir。在仓库根目录运行以下命令。
+需要 **JDK 21** 与 **Android SDK 34**（`compileSdk 34` / `minSdk 24` / `targetSdk 34`）。
 
-```sh
-./gradlew :app:assembleDebug
-```
+1. 若未设置 `ANDROID_HOME`，可参考 [local.properties.example](local.properties.example) 创建 `local.properties` 并配置 `sdk.dir`。
+2. 构建调试包（包名 `com.cheji.music.dev`，可与正式包共存）：
 
-调试包位于 `app/build/outputs/apk/debug/app-debug.apk`，包名为 `com.cheji.music.dev`。正式包使用 `com.cheji.music`。自行发布需要配置自己的签名，仓库不包含签名文件和本机配置。
+   ```sh
+   ./gradlew :app:assembleDebug
+   ```
 
-## 项目参考
+3. 执行 Release Lint 检查：
 
-DiLink 语音及仪表适配参考并移植自 [ddmusic](https://github.com/XuMaoyin/ddmusic)，部分在线服务的协议参考 [music-lib](https://github.com/guohuiyuan/music-lib)。第三方项目的授权以各自仓库为准。
+   ```sh
+   ./gradlew :app:lintRelease
+   ```
 
-**BYD Music Player** is an independent Android car music player for BYD DiLink and Android head units. It supports local playlists, search, synced lyrics and driving mode without an account.
+4. 自行签名并导出 Release APK（参考 [keystore.properties.example](keystore.properties.example) 创建 `keystore.properties`，或配置环境变量 `CHEJI_STORE_PASSWORD`、`CHEJI_KEY_ALIAS`、`CHEJI_KEY_PASSWORD`）：
+
+   ```sh
+   ./gradlew :app:exportApk
+   ```
+
+   导出产物位于 `dist/车机音乐.apk`（传 `-PbydAppId=...` 时输出 `dist/车机音乐-BYD小迪版-v<versionName>.apk`）。
+
+## 自动化测试
+
+真机/模拟器仪表测试源码位于 [CabinChecks.kt](app/src/androidTest/java/com/cheji/music/CabinChecks.kt)，覆盖本地歌单管理、分页去重、音频/歌词缓存与离线回放、`prepareAsync()` 超时看门狗、后台切歌与完播、试听过滤、比亚迪语音及仪表上报等路径。
+
+## 版本说明
+
+### v3.6.0（versionCode 18）
+- 新增扩展免登录音源（咪咕、B 站纯音频 DASH 流、5sing）与试听片段过滤。
+- 新增边播边存音频缓存（512 MB LRU）、歌词磁盘缓存（20 MB LRU）与离线秒开。
+- 移植比亚迪 DiLink / 小迪语音控制、仪表上报与分屏适配，支持 `-PbydAppId` 白名单构建。
+- 新增 `MediaPlayer.prepareAsync()` 12 秒超时看门狗与后台自主切歌/完播。
+- 本地歌单置顶/排序/批量管理与 JSON 导入导出备份；在线歌单加载上限提升至 2000 首。
+- Release Lint 保持 **0 错误、0 Kotlin 编译警告**。
+
+## 项目参考与协议
+
+- DiLink 语音及仪表适配参考并移植自 [ddmusic](https://github.com/XuMaoyin/ddmusic)。
+- 部分在线服务协议参考 [music-lib](https://github.com/guohuiyuan/music-lib)。
+- 第三方项目的授权以各自仓库为准，本项目代码基于 [MIT License](LICENSE) 开源。
+
+---
+
+**BYD Music Player** is an independent, zero-dependency Android car music player for BYD DiLink and Android head units. It supports multi-source search, offline audio caching, local playlists, synced lyrics, driving mode, and optional BYD XiaoDi voice integration without requiring an account.

@@ -1,0 +1,6 @@
+# Copy this file to `local.properties` (gitignored) if ANDROID_HOME is not set.
+# macOS example:
+# sdk.dir=/Users/your-name/Library/Android/sdk
+# Windows example:
+# sdk.dir=C\:\\Users\\your-name\\AppData\\Local\\Android\\Sdk
+sdk.dir=/path/to/Android/Sdk

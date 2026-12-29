@@ -1,32 +1,28 @@
 # Local & signing secrets (never commit)
 local.properties
 keystore.properties
-keystore/*.jks
-keystore/*.keystore
-
-# Gradle & build outputs
-.gradle/
-build/
-app/build/
-dist/*.apk
-snapshots/
-
-# IDE & OS
-.idea/
-*.iml
-.DS_Store
-captures/
-*.log
-
-# Private configuration and generated files
-.kotlin/
 keystore/
 *.jks
 *.keystore
 *.p12
 *.pem
 *.key
+.env*
+
+# Gradle & build outputs
+.gradle/
+.kotlin/
+build/
+app/build/
+dist/
+snapshots/
 *.apk
 *.aab
-.env*
-dist/
+
+# IDE, OS & design sidecars
+.idea/
+*.iml
+.DS_Store
+captures/
+*.log
+*.miora

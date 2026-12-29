@@ -67,7 +67,10 @@ val exportApk by tasks.registering(Copy::class) {
     dependsOn("assembleRelease")
     from(layout.buildDirectory.file("outputs/apk/release/app-release.apk"))
     into(rootProject.layout.projectDirectory.dir("dist"))
-    rename { if (bydAppId != null) "车机音乐-BYD小迪版-v3.6.0.apk" else "车机音乐.apk" }
+    rename {
+        if (bydAppId != null) "车机音乐-BYD小迪版-v${android.defaultConfig.versionName}.apk"
+        else "车机音乐.apk"
+    }
 }
 
 tasks.named("clean") {
