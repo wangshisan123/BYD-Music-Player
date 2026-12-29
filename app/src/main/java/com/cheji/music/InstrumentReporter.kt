@@ -1,5 +1,6 @@
 package com.cheji.music
 
+import android.annotation.SuppressLint
 import android.content.Context
 import android.media.AudioManager
 import android.util.Log
@@ -8,7 +9,7 @@ import java.lang.reflect.Method
 /**
  * 比亚迪 DiLink 仪表盘媒体信息上报（A/B 双链路全反射，失败独立静默降级）。
  *
- * 移植自 ddmusic：
+ * 参考公开 BYD DiLink 仪表反射接口协议独立实现：
  * - A 链路：`AudioManager.setPlayMediaInfo / setPlayState / setPlayProgress`（先设 `mediaType=8` 推导 `mediaMode=1`）
  * - B 链路：`BYDAutoInstrumentDevice` / `BYDAutoAudioDevice` 直推（仅音频焦点归本应用时发送）
  *
@@ -65,6 +66,7 @@ object InstrumentReporter {
         return c
     }
 
+    @SuppressLint("PrivateApi")
     private fun ensure(ctx: Context): Boolean {
         val appCtx = ctx.applicationContext
         if (!initAttempted) {

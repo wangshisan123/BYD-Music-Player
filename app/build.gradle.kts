@@ -20,8 +20,8 @@ android {
         applicationId = bydAppId ?: "com.cheji.music"
         minSdk = 24
         targetSdk = 34
-        versionCode = 19
-        versionName = "3.6.0"
+        versionCode = 20
+        versionName = "3.6.1"
         testInstrumentationRunner = "com.cheji.music.CabinChecks"
     }
 
@@ -36,6 +36,8 @@ android {
                 storePassword = storePass
                 keyAlias = alias
                 keyPassword = keyPass
+                enableV1Signing = true
+                enableV2Signing = true
             }
         }
     }
@@ -75,6 +77,9 @@ val exportApk by tasks.registering(Copy::class) {
 
 tasks.named("clean") {
     doLast {
-        rootProject.layout.projectDirectory.dir("dist").asFile.resolve("车机音乐.apk").delete()
+        val distDir = rootProject.layout.projectDirectory.dir("dist").asFile
+        distDir.resolve("车机音乐.apk").delete()
+        distDir.listFiles { f -> f.name.startsWith("车机音乐-BYD小迪版-") && f.name.endsWith(".apk") }
+            ?.forEach { it.delete() }
     }
 }

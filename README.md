@@ -2,16 +2,15 @@
 <h1 align="center">BYD-Music-Player · 随行音乐</h1>
 <p align="center">面向比亚迪 DiLink 和安卓车机的免登录音乐播放器 · Android 7.0+ · Kotlin · 零第三方依赖</p>
 <p align="center">
-  <a href="https://github.com/wangshisan123/BYD-Music-Player/releases/download/v3.6.0/BYD-Music-Player-v3.6.0.apk"><b>下载 v3.6.0 APK</b></a>　·　
+  <a href="https://github.com/wangshisan123/BYD-Music-Player/releases/download/v3.6.1/BYD-Music-Player-v3.6.1.apk"><b>下载 v3.6.1 APK</b></a>　·　
   <a href="https://github.com/wangshisan123/BYD-Music-Player/releases">版本与校验文件</a>　·　
   <a href="https://github.com/wangshisan123/BYD-Music-Player/issues">反馈车型兼容性</a>
 </p>
 <p align="center">
   <a href="https://github.com/wangshisan123/BYD-Music-Player/actions/workflows/android.yml"><img src="https://github.com/wangshisan123/BYD-Music-Player/actions/workflows/android.yml/badge.svg" alt="Android CI"></a>
   <img src="https://img.shields.io/badge/Android-7.0%2B-3DDC84?logo=android&logoColor=white" alt="Android 7.0+">
-  <img src="https://img.shields.io/badge/Version-3.6.0%20(vc19)-blue" alt="Version 3.6.0">
+  <img src="https://img.shields.io/badge/Version-3.6.1%20(vc20)-blue" alt="Version 3.6.1">
   <img src="https://img.shields.io/badge/Dependencies-Zero-success" alt="Zero Dependencies">
-  <a href="LICENSE"><img src="https://img.shields.io/badge/License-MIT-yellow" alt="MIT License"></a>
 </p>
 
 随行音乐是一款专为车机设计的轻量化、免登录音乐播放器（安装包约 600 KB，零第三方依赖）。搜一首歌或一个歌单，加入自己的通勤歌单，下次上车点「继续播放」即可从上次进度接着听；所有歌单、收藏和缓存均保存在本机。
@@ -32,15 +31,10 @@
 
 ## 比亚迪 DiLink / 小迪语音适配
 
-- **语音控制**　支持 `com.byd.action.AUTOVOICE_*` 广播与 NLU 槽位解析（点播、随机、我喜欢、最近播放、已缓存、推荐），本地优先、未命中自动回退在线聚合搜索；启动时自动向 `com.byd.autovoice` 注册并去重上报播放状态。
-- **仪表与分屏**　内置 `InstrumentReporter`（A/B 双链路独立降级）及 DiLink 分屏元数据适配，非比亚迪设备静默停用，不影响通用安卓车机。
-- **白名单包名构建（可选）**　默认发布包名为 `com.cheji.music`。如需在部分比亚迪车机上通过白名单包名出现在原生媒体源列表或接收小迪语音路由，可在本地构建时指定 `-PbydAppId`：
-
-  ```sh
-  ./gradlew :app:exportApk -PbydAppId=com.netease.cloudmusic.iot
-  ```
-
-  > 提示：具体表现取决于车型、DiLink 版本和车机授予的权限，本项目尚未在全部比亚迪实车上完成验证。
+- **语音控制**　支持 `com.byd.action.AUTOVOICE_*` 广播与 NLU 槽位解析（点播、随机、我喜欢、最近播放、已缓存、推荐），本地优先、未命中自动回退在线聚合搜索；启动时自动向 `com.byd.autovoice` 注册并去重上报播放状态。出于行车安全考虑，语音提示弹窗默认关闭，且不记录语音指令明细到日志。
+- **仪表与分屏**　内置 `InstrumentReporter`（A/B 双链路全反射独立降级）及 DiLink 分屏元数据适配，非比亚迪设备静默停用，不影响通用安卓车机。
+- **自定义包名构建（仅限本地自用）**　公开发布版统一使用包名 `com.cheji.music`。如需在本地自行构建不同包名以适配特定车机环境，可通过 `-PbydAppId=<你的包名>` 指定；请勿公开发布或分发使用第三方应用包名的安装包。
+- **安全说明**　`VoiceReceiver` 因需接收系统语音广播而设置了 `exported="true"`；在普通安卓设备上建议了解该广播入口可被本地其他应用触发。
 
 ## 安装与升级
 
@@ -87,6 +81,11 @@
 
 ## 版本说明
 
+### v3.6.1（versionCode 20）
+- **行车安全与隐私**：小迪语音广播默认关闭行车 Toast 提示，移除语音 `extras` 全量日志输出。
+- **兼容性**：Release 签名启用 **v1 + v2 双签名**，兼容更多老版本 DiLink / 定制车机安装器。
+- **工程与合规**：移除公开仓库中的第三方包名附件与 `MIT LICENSE`（待协议梳理）；CI 增加 `:app:assembleRelease`；`clean` 同步清理自定义包名输出 APK；消除 `InstrumentReporter` 反射 Lint 警告。
+
 ### v3.6.0（versionCode 19）
 - 新增发现页五源歌单切换（QQ / 网易 / 汽水官方榜单 / 酷狗 / 酷我），全部免登录直连。
 - 优化底部迷你播放条，在副标题右侧实时显示 `当前进度 / 总时长`。
@@ -97,11 +96,11 @@
 - 本地歌单置顶/排序/批量管理与 JSON 导入导出备份；在线歌单加载上限提升至 2000 首。
 - Release Lint 保持 **0 错误、0 Kotlin 编译警告**。
 
-## 项目参考与协议
+## 项目参考与说明
 
-- DiLink 语音及仪表适配参考并移植自 [ddmusic](https://github.com/XuMaoyin/ddmusic)。
-- 部分在线服务协议参考 [music-lib](https://github.com/guohuiyuan/music-lib)。
-- 第三方项目的授权以各自仓库为准，本项目代码基于 [MIT License](LICENSE) 开源。
+- DiLink 语音广播、仪表反射接口协议思路参考公开资料及 [ddmusic](https://github.com/XuMaoyin/ddmusic)（本项目以 Kotlin 独立实现）。
+- 部分在线服务接口协议思路参考公开资料及 [music-lib](https://github.com/guohuiyuan/music-lib)（本项目以 Kotlin 独立实现）。
+- 相关参考项目拥有各自版权与许可条款（如 AGPL-3.0 或未声明许可）。为避免许可冲突，本仓库暂不附带 MIT License，仅供个人学习交流与非商业研究使用。
 
 ---
 

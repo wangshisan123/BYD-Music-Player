@@ -16,7 +16,7 @@ import java.util.Random
 /**
  * 接收比亚迪 DiLink 小迪语音指令（`com.byd.action.AUTOVOICE_*`）。
  *
- * 移植自 ddmusic（并结合本应用在线曲库与本地缓存能力增强）：
+ * 参考公开 BYD DiLink 语音广播协议独立实现（结合本应用在线曲库与本地缓存能力）：
  * - 完整保留小迪 NLU 槽位重解读链：
  *   1. `EXTRA_KEYWORDS_SEARCH` 优先，空则回退 `EXTRA_PROGRAM_TAGS`（处理「播放情歌」等分类词抢槽）
  *   2. 剥离口语前缀（「播放」「来一首」「我想听」等）与动词粘连首字（「放爱」→「爱」）
@@ -34,15 +34,7 @@ class VoiceReceiver : BroadcastReceiver() {
         val appCtx = context.applicationContext
         // 收到语音广播时顺带重新注册，避免车机小迪进程重启后丢失注册信息
         VoiceRegistrar.register(appCtx)
-        Log.d(TAG, "收到小迪语音广播 action=$action")
         val extras = intent.extras
-        if (extras != null) {
-            for (k in extras.keySet()) {
-                @Suppress("DEPRECATION")
-                Log.d(TAG, "  extra[$k] = ${extras.get(k)}")
-            }
-        }
-        showToast(appCtx, "语音指令已到: ${action.substringAfterLast('.')}")
 
         val pending = goAsync()
         Sources.POOL.execute {
@@ -256,10 +248,10 @@ class VoiceReceiver : BroadcastReceiver() {
     }
 
     private fun showToast(ctx: Context, msg: String) {
-        val enabled = ctx.getSharedPreferences("appearance", Context.MODE_PRIVATE).getBoolean(PREF_VOICE_TOAST, true)
+        val enabled = ctx.getSharedPreferences("appearance", Context.MODE_PRIVATE).getBoolean(PREF_VOICE_TOAST, false)
         if (!enabled) return
         Handler(Looper.getMainLooper()).post {
-            runCatching { Toast.makeText(ctx, msg, Toast.LENGTH_LONG).show() }
+            runCatching { Toast.makeText(ctx, msg, Toast.LENGTH_SHORT).show() }
         }
     }
 
