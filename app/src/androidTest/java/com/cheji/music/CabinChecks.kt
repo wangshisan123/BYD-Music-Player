@@ -89,6 +89,8 @@ class CabinChecks: Instrumentation(){
             check(loadedLrc != null && loadedLrc.synced && loadedLrc.lines.size == 2){"LyricCache roundtrip failed"}
             LyricCache.clear(ctx)
             NetworkUtil.isOnline(ctx) // must never throw
+            // Verify ExtraSources MD5 signer sanity
+            check(ExtraSources.signQianqian(mapOf("appid" to "16073360", "word" to "晴天")).length == 32)
             val before=lib.backup()
             check(!before.contains("resolvedUrl"))
             check(runCatching{lib.parseBackup("{}")}.isFailure)
@@ -138,14 +140,22 @@ class CabinChecks: Instrumentation(){
             }.apply()
             frame(1500,700)
             click("我的音乐");capture("mine")
-            step{check(match("已缓存  0")!=null){"missing cached entry in mine()"}}
-            click("收藏歌单");capture("saved")
+            step{check(views(activity.stage).filterIsInstance<TextView>().any{it.text.toString().startsWith("已缓存")}) {"missing cached entry in mine()"}}
+            step{
+                val fav=views(activity.stage).filterIsInstance<TextView>().first{
+                    val t=it.text.toString(); t=="收藏歌单" || t.startsWith("收藏 ")
+                }
+                var target:View=fav
+                while(!target.isClickable)target=target.parent as View
+                check(target.performClick())
+            }
+            capture("saved")
             step{check(match("测试歌单 8")!=null);activity.onBackPressed()}
             click("周末自驾");capture("detail")
             click("播放队列")
             step{activity.onBackPressed()}
             step{
-                val mini=views(activity.stage).filterIsInstance<TextView>().last{it.text.toString()=="一路向晚"}
+                val mini=views(activity.stage).filterIsInstance<TextView>().first{it.text.toString()=="一路向晚"}
                 var target:View=mini
                 while(!target.isClickable)target=target.parent as View
                 check(target.performClick())

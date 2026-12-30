@@ -79,20 +79,58 @@ object Sources {
         if (tk.isNotEmpty()) URL_CACHE.remove(tk)
     }
 
-    /** 过滤明显试听残片（<~56s 128kbps）与伪装成 200 的 HTML/JSON 错误页；已知官方整曲 CDN 免额外 HEAD 往返。 */
+    /** 通过 HEAD 或 Range: bytes=0-0 探测远端音频总长度（过滤 30~60s 试听片段与伪装 200 错误页）。 */
+    private fun probeRemoteAudio(url: String): Pair<Int, Long>? {
+        val h = Http.head(url, 2200)
+        if (h != null && h.code in 200..299 && h.contentLength > 0) {
+            val ct = h.contentType.lowercase()
+            if (ct.contains("text/html") || ct.contains("json")) return h.code to -2L
+            return h.code to h.contentLength
+        }
+        if (h != null && (h.code == 404 || h.code == 410)) return h.code to -1L
+        return try {
+            val conn = java.net.URL(url).openConnection() as java.net.HttpURLConnection
+            conn.requestMethod = "GET"
+            conn.connectTimeout = 2200
+            conn.readTimeout = 2200
+            conn.instanceFollowRedirects = true
+            conn.setRequestProperty("User-Agent", Http.UA)
+            conn.setRequestProperty("Range", "bytes=0-0")
+            val code = conn.responseCode
+            val ct = (conn.getHeaderField("Content-Type") ?: "").lowercase()
+            var total = -1L
+            if (ct.contains("text/html") || ct.contains("json")) {
+                total = -2L
+            } else {
+                val cr = conn.getHeaderField("Content-Range") ?: ""
+                val slash = cr.lastIndexOf('/')
+                if (slash >= 0) total = cr.substring(slash + 1).trim().toLongOrNull() ?: -1L
+                if (total <= 0L && code in 200..299) {
+                    val cl = conn.getHeaderField("Content-Length")?.trim()?.toLongOrNull() ?: -1L
+                    if (cl > 1L) total = cl
+                }
+            }
+            conn.disconnect()
+            code to total
+        } catch (_: Exception) {
+            null
+        }
+    }
+
+    /** 过滤试听残片（30~60s / 320k 短剪辑）与伪装成 200 的 HTML/JSON 错误页。 */
     fun audioLooksFull(url: String?, expectedDurationSec: Int = 0): Boolean {
         val u = url?.trim() ?: return false
         if (!u.startsWith("http://") && !u.startsWith("https://")) return false
         if (TRIAL_URL.matcher(u).find()) return false
-        if (KNOWN_FULL_CDN.matcher(u).find()) return true
-        val minBytes = if (expectedDurationSec in 1..54) 128L * 1024L else 800L * 1024L
-        val head = Http.head(u, 2200) ?: return true
-        if (head.code == 404 || head.code == 410) return false
-        if (head.code in 200..299) {
-            val ct = head.contentType.lowercase()
-            if (ct.contains("text/html") || ct.contains("json")) return false
-            if (head.contentLength in 1 until minBytes) return false
+        val minBytes = when {
+            expectedDurationSec in 1..59 -> 128L * 1024L
+            expectedDurationSec >= 60 -> maxOf(1_400_000L, expectedDurationSec * 10_000L)
+            else -> 1_500_000L
         }
+        val probe = probeRemoteAudio(u) ?: return true
+        val (code, len) = probe
+        if (code == 404 || code == 410 || len == -2L) return false
+        if (len in 1 until minBytes) return false
         return true
     }
     private val ENTITY_NUM = Pattern.compile("&#x([0-9a-fA-F]+);|&#(\\d+);")
@@ -675,7 +713,10 @@ object Sources {
             }
             if ("bili" == c.source) {
                 val url = ExtraSources.bilibiliResolve(c)
-                if (url != null) return Try.ok(c, url, "B站音频")
+                if (url != null) {
+                    if (audioLooksFull(url, c.duration)) return Try.ok(c, url, "B站音频")
+                    return Try.fail(c, "B站音频长度不足")
+                }
                 return Try.fail(c, "B站音频取链失败")
             }
             if ("5sing" == c.source) {
@@ -1017,11 +1058,22 @@ object Sources {
         return fallback
     }
 
+    private fun cleanSearchArtist(raw: String?): String {
+        val s = raw?.trim().orEmpty()
+        if (s.isEmpty()) return ""
+        return s.split('/', '、', ',', '，', '&')
+            .firstOrNull { it.isNotBlank() }
+            ?.replace(Regex("[（(][^）)]*[）)]"), "")
+            ?.trim()
+            .orEmpty()
+    }
+
     fun autoResolve(title: String?, artist0: String?, album0: String?, query: String?, duration: Int, mid0: String?): Resolved {
         val artist = artist0 ?: ""
+        val primaryArtist = cleanSearchArtist(artist)
         val album = album0 ?: ""
         val targetDur = duration
-        val q = if (query == null || query.trim().isEmpty()) "$title $artist".trim() else query
+        val q = if (query == null || query.trim().isEmpty()) "$title $primaryArtist".trim() else query
         var candidates: MutableList<Song> = ArrayList(searchAll(q, artist))
         if (candidates.size < 4 && artist.isNotEmpty()) {
             val seen = HashMap<String, Boolean>()
@@ -1034,7 +1086,8 @@ object Sources {
         val rel = ArrayList<Song>()
         for (c in candidates) {
             if (relevanceScore(c, title, artist) < 60) continue
-            if (targetDur >= 60 && c.duration > 0 && (c.duration < targetDur * 65 / 100 || c.duration > targetDur * 135 / 100)) continue
+            // 收紧时长容差（80%~120%），拦截短剪辑、试听版和加速版
+            if (targetDur >= 60 && c.duration > 0 && (c.duration < targetDur * 80 / 100 || c.duration > targetDur * 120 / 100)) continue
             rel.add(c)
         }
         candidates = rel
@@ -1060,8 +1113,7 @@ object Sources {
             val fallbackOnly = if ("5nd" == c.source || "bili" == c.source) 2 else 0
             val pin = if (c.pin) 0 else 1
             val artistOk = if (artistMatches(c.artist, fArtist)) 0 else 1
-            var ver = 0
-            if (artistOk == 0 && cleanQ && VERSION_MARK.matcher(c.title).find()) ver = 1
+            val ver = if (cleanQ && (VERSION_MARK.matcher(c.title).find() || MEDLEY_MARK.matcher(c.title).find())) 1 else 0
             return intArrayOf(fallbackOnly, pin, artistOk, ver, -relevanceScore(c, fTitle, fArtist))
         }
         candidates.sortWith(Comparator { a, b ->
@@ -1071,39 +1123,37 @@ object Sources {
             0
         })
         val mainExact = ArrayList<Song>()
-        val mainOther = ArrayList<Song>()
         val five = ArrayList<Song>()
         var pinnedSong: Song? = null
+        val primaryArtNorm = normTitle(cleanSearchArtist(fArtist))
         for (c in candidates) {
             if (c.pin && "tx" == c.source && pinnedSong == null) {
                 pinnedSong = c
                 continue
             }
             if ("5nd" == c.source || "bili" == c.source) {
-                if (five.size < 3) five.add(c)
+                val ok = fArtist.isEmpty() || artistMatches(c.artist, fArtist) ||
+                    (primaryArtNorm.length >= 2 && normTitle(c.title).contains(primaryArtNorm))
+                if (ok && five.size < 3) five.add(c)
             } else if (fArtist.isEmpty() || artistMatches(c.artist, fArtist)) {
                 if (mainExact.size < 12) mainExact.add(c)
-            } else if (mainExact.size + mainOther.size < 12) {
-                mainOther.add(c)
             }
         }
         val batches = ArrayList<List<Song>>()
-        // 精确指定的 QQ 曲目（榜单/歌单/搜索里点的那首）单独先解析，避免同批其他平台版本抢跑
         if (pinnedSong != null) {
             batches.add(listOf(pinnedSong))
         }
-        // 原唱匹配批次与异名歌手批次严格隔离，防止同批第 4 槽位的翻唱/剪辑抢赢原唱
         var i = 0
         while (i < mainExact.size) {
             batches.add(ArrayList(mainExact.subList(i, Math.min(mainExact.size, i + 4))))
             i += 4
         }
-        i = 0
-        while (i < mainOther.size) {
-            batches.add(ArrayList(mainOther.subList(i, Math.min(mainOther.size, i + 4))))
-            i += 4
-        }
         if (five.isNotEmpty()) batches.add(five)
+        if (batches.isEmpty()) {
+            val r = Resolved()
+            r.error = "未找到匹配的完整音源（已过滤异名/翻唱）"
+            return r
+        }
 
         val errors = ArrayList<String>()
         for (batch in batches) {
@@ -1132,6 +1182,7 @@ object Sources {
                     res.song = t.song
                     res.direct = t.direct
                     res.tried = errors.size + 1
+                    res.candidates.addAll(candidates.take(8))
                     putUrlCache(t.song, res)
                     return res
                 }
@@ -1200,16 +1251,18 @@ object Sources {
     fun fetchLyrics(title0: String?, artist0: String?): Lyrics? {
         val title = title0 ?: ""
         val artist = artist0 ?: ""
-        val q = "$title $artist".trim()
+        val primaryArtist = cleanSearchArtist(artist)
+        val q = "$title $primaryArtist".trim()
         if (q.isEmpty()) return null
         val key = (title.trim() + "\u0001" + artist.trim()).lowercase()
         val cached = LYRIC_CACHE[key]
         if (cached != null) return cached
         val ecs = ExecutorCompletionService<Lyrics>(POOL)
         ecs.submit(Callable { lyricsNetease(title, artist) })
-        ecs.submit(Callable { lyricsLrclib(q) })
+        ecs.submit(Callable { lyricsKugou(title, artist) })
+        ecs.submit(Callable { lyricsLrclib(title, artist) })
         var best: Lyrics? = null
-        for (i in 0 until 2) {
+        for (i in 0 until 3) {
             try {
                 val f = ecs.poll(6000, TimeUnit.MILLISECONDS) ?: break
                 val l = f.get()
@@ -1228,13 +1281,21 @@ object Sources {
         return best
     }
 
+    private fun lyricArtistOk(candArtist: String?, wantArtist: String): Boolean {
+        if (wantArtist.isBlank()) return true
+        return artistMatches(candArtist, wantArtist)
+    }
+
     fun lyricsNetease(title: String, artist: String): Lyrics? {
         try {
-            val q = "$title $artist".trim()
+            val primaryArtist = cleanSearchArtist(artist)
+            val q = "$title $primaryArtist".trim()
             var cands = searchNetease(q, 8)
             if (cands.isEmpty() && artist.isNotEmpty()) cands = searchNetease(title, 8)
             val rel = ArrayList<Song>()
-            for (c in cands) if (relevanceScore(c, title, artist) >= 60) rel.add(c)
+            for (c in cands) {
+                if (relevanceScore(c, title, artist) >= 60 && lyricArtistOk(c.artist, artist)) rel.add(c)
+            }
             for (i in 0 until Math.min(rel.size, 3)) {
                 val url = "https://music.163.com/api/song/lyric?id=${rel[i].id}&lv=1&kv=1&tv=-1"
                 val d = parseJsonObject(Http.getText(url, "https://music.163.com/", 4000)) ?: continue
@@ -1252,13 +1313,57 @@ object Sources {
         return null
     }
 
-    fun lyricsLrclib(q: String): Lyrics? {
+    /** 酷狗免费公开歌词接口（补齐抖音/冷门独立曲目同步歌词）。 */
+    fun lyricsKugou(title: String, artist: String): Lyrics? {
         try {
+            val primaryArtist = cleanSearchArtist(artist)
+            val q = "$title $primaryArtist".trim()
+            if (q.isEmpty()) return null
+            val searchUrl = "http://lyrics.kugou.com/search?ver=1&man=yes&client=pc&keyword=${Http.enc(q)}&hash="
+            val d = parseJsonObject(Http.getText(searchUrl, "http://www.kugou.com/", 4000)) ?: return null
+            val cands = d.optJSONArray("candidates") ?: return null
+            for (i in 0 until Math.min(cands.length(), 5)) {
+                val o = cands.optJSONObject(i) ?: continue
+                val sName = o.optString("song", "")
+                val sArt = o.optString("singer", "")
+                val probeSong = Song("kg", "", sName, sArt, "", "", 0)
+                if (relevanceScore(probeSong, title, artist) < 60 || !lyricArtistOk(sArt, artist)) continue
+                val id = o.optString("id", "")
+                val key = o.optString("accesskey", "")
+                if (id.isEmpty() || key.isEmpty()) continue
+                val dlUrl = "http://lyrics.kugou.com/download?ver=1&client=pc&id=${Http.enc(id)}&accesskey=${Http.enc(key)}&fmt=lrc&charset=utf8"
+                val r = parseJsonObject(Http.getText(dlUrl, "http://www.kugou.com/", 4000)) ?: continue
+                val b64 = r.optString("content", "").trim()
+                if (b64.isEmpty()) continue
+                val text = String(android.util.Base64.decode(b64, android.util.Base64.DEFAULT), Charsets.UTF_8).trim()
+                if (text.isEmpty()) continue
+                val l = Lyrics()
+                l.synced = text.contains("[")
+                l.lrc = text
+                l.source = "酷狗词库"
+                return l
+            }
+        } catch (ignore: Exception) {
+        }
+        return null
+    }
+
+    fun lyricsLrclib(title: String, artist: String): Lyrics? {
+        try {
+            val primaryArtist = cleanSearchArtist(artist)
+            val q = "$title $primaryArtist".trim()
             val raw = Http.getText("https://lrclib.net/api/search?q=" + Http.enc(q), "https://lrclib.net/", 4500) ?: return null
             val arr = JSONArray(raw)
+            val matched = ArrayList<JSONObject>()
             for (i in 0 until arr.length()) {
-                val o = arr.optJSONObject(i)
-                val s = (if (o == null) "" else o.optString("syncedLyrics", "")).trim()
+                val o = arr.optJSONObject(i) ?: continue
+                val tn = o.optString("trackName", "")
+                val an = o.optString("artistName", "")
+                val probeSong = Song("lrc", "", tn, an, "", "", 0)
+                if (relevanceScore(probeSong, title, artist) >= 60 && lyricArtistOk(an, artist)) matched.add(o)
+            }
+            for (o in matched) {
+                val s = o.optString("syncedLyrics", "").trim()
                 if (s.isNotEmpty()) {
                     val l = Lyrics()
                     l.synced = true
@@ -1267,9 +1372,8 @@ object Sources {
                     return l
                 }
             }
-            for (i in 0 until arr.length()) {
-                val o = arr.optJSONObject(i)
-                val s = (if (o == null) "" else o.optString("plainLyrics", "")).trim()
+            for (o in matched) {
+                val s = o.optString("plainLyrics", "").trim()
                 if (s.isNotEmpty()) {
                     val l = Lyrics()
                     l.synced = false

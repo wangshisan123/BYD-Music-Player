@@ -37,6 +37,7 @@ class Resolved {
     var direct: Boolean = false   // 仅播放器直连可用（5nd）
     var error: String = ""
     val alternatives: MutableList<Song> = ArrayList()
+    val candidates: MutableList<Song> = ArrayList()
     var tried: Int = 0
 }
 

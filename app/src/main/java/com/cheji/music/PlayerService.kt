@@ -212,6 +212,20 @@ class PlayerService : Service() {
             player.setOnPreparedListener { p ->
                 if (p !== mp) return@setOnPreparedListener
                 cancelPrepareWatchdog()
+                val realDurMs = p.duration
+                val expectedSec = current?.duration ?: 0
+                // 终极试听兜底（仅针对远端在线流）：预期整曲 >= 90s 但实际音频 <= 68s 或不足预期 65%，判定为试听残片直接拦截跳过
+                if (url.startsWith("http") && expectedSec >= 90 && realDurMs in 1..minOf(68_000, expectedSec * 650)) {
+                    Log.w(TAG, "检测到试听片段 real=${realDurMs}ms expected=${expectedSec}s song=${current?.title}")
+                    Sources.invalidateUrlCache(current)
+                    releasePlayer()
+                    bgLoading = false
+                    updateSession(false)
+                    val ev = events
+                    if (ev != null) ev.onError("试听片段（${realDurMs / 1000}s），已自动跳过")
+                    else handleBackgroundError()
+                    return@setOnPreparedListener
+                }
                 prepared = true
                 bgLoading = false
                 bgFailures = 0
@@ -284,6 +298,21 @@ class PlayerService : Service() {
         try {
             if (p.isPlaying) pause() else resume()
         } catch (ignore: Exception) {
+        }
+    }
+
+    /** 开始联网解析/缓冲前立即申请音频焦点，避免缓冲期间其他音乐应用（如 QQ 音乐）继续出声。 */
+    @Synchronized
+    fun acquireFocusForLoading() {
+        userPaused = false
+        resumeOnFocus = false
+        requestFocus()
+        val p = mp
+        if (p != null && prepared) {
+            try {
+                if (p.isPlaying) p.pause()
+            } catch (ignore: Exception) {
+            }
         }
     }
 

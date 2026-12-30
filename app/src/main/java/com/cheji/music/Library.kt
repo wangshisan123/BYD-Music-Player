@@ -56,8 +56,11 @@ class Library(context: Context) {
     var mode = prefs.getInt("mode",0).coerceIn(0,2)
     var lyrics = prefs.getBoolean("lyrics",true)
     data class Position(val songKey:String,val ms:Int,val lyric:Int,val mode:Int)
-    fun position(key:String?=null,ms:Int=0,line:Int=0,mode:Int=0):Position {
-        if(key!=null) prefs.edit().putString("resume_key",key).putInt("resume_ms",ms).putInt("resume_line",line).putInt("mode",mode).apply()
+    fun position(key:String?=null,ms:Int=0,line:Int=0,mode:Int=0,sync:Boolean=false):Position {
+        if(key!=null) {
+            val ed=prefs.edit().putString("resume_key",key).putInt("resume_ms",ms).putInt("resume_line",line).putInt("mode",mode)
+            if(sync) ed.commit() else ed.apply()
+        }
         return Position(prefs.getString("resume_key","").orEmpty(),prefs.getInt("resume_ms",0),prefs.getInt("resume_line",0),prefs.getInt("mode",0))
     }
     init {
@@ -67,12 +70,12 @@ class Library(context: Context) {
             lists.add(Mix(item.optString("name"),decode(item.optJSONArray("songs")),pinned=item.optBoolean("pinned")))
         }
     }
-    fun settings() = prefs.edit().putInt("index",index).putInt("mode",mode).putBoolean("lyrics",lyrics).apply()
-    fun saveQueue() = prefs.edit().putString("queue",encode(queue, true).toString()).putInt("index",index).apply()
+    fun settings() { prefs.edit().putInt("index",index).putInt("mode",mode).putBoolean("lyrics",lyrics).commit() }
+    fun saveQueue() { prefs.edit().putString("queue",encode(queue, true).toString()).putInt("index",index).commit() }
     fun saveLists() {
         val data = listsJson()
         prefs.edit().putString("lists",data.toString()).putString("likes",encode(likes.songs).toString())
-            .putString("favorites",JSONArray(favorites.map{it.json()}).toString()).apply()
+            .putString("favorites",JSONArray(favorites.map{it.json()}).toString()).commit()
     }
     fun remember(s: Song) {
         recent.songs.removeAll { it.key()==s.key() }
@@ -110,7 +113,7 @@ class Library(context: Context) {
         val saved=root.getJSONArray("favorites")
         val entries=(0 until saved.length()).map{i->
             Entry.saved(saved.getJSONArray(i)).also{e->
-                require(e.title.isNotBlank()&&(e.id.matches(Regex("(tx|wy):[0-9]+"))||e.id.startsWith("local:")))
+                require(e.title.isNotBlank()&&(e.id.matches(Regex("(tx|wy|soda|kg|kw):[0-9]+"))||e.id.startsWith("local:")))
             }
         }
         return Backup(incoming,checked(root.getJSONArray("likes")),entries)

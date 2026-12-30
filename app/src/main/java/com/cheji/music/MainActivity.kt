@@ -59,6 +59,11 @@ class MainActivity : CabinUi(), PlayerService.Events {
     private var lastLine=-2
 
 
+    private var playingSong: Song? = null
+    private var playingResolver: String = ""
+    private var playingCandidates: List<Song> = emptyList()
+    private var sourceScanBusy: Boolean = false
+    private var sourceScanGen: Int = 0
     private var progress: ProgressBar?=null
     private var elapsed: TextView?=null
     private var duration: TextView?=null
@@ -89,6 +94,7 @@ class MainActivity : CabinUi(), PlayerService.Events {
                 svc.activeSong()?.let { song ->
                     lib.index=queue.indexOfFirst { it.key()==song.key() }.takeIf { it>=0 } ?: run {
                         queue.add(song)
+                        lib.saveQueue()
                         queue.lastIndex
                     }
                     if(resumingBgLoad){
@@ -177,13 +183,16 @@ class MainActivity : CabinUi(), PlayerService.Events {
             go(Page.SEARCH);drawer=false;picker=null;searchKind=Category.SONG;search(it)
         }
     }
-    override fun onStop(){persistPosition();super.onStop()}
-    private fun persistPosition(){
+    override fun onStop(){
+        persistPosition(sync=true)
+        super.onStop()
+    }
+    private fun persistPosition(sync:Boolean=false){
         val song=track?:return
         val pos=if(service?.isPrepared()==true)service?.getPosition()?:0 else restoreMs
         if(pos>0 && service?.isPrepared()==true){
             restoreMs=pos
-            lib.position(song.key(),pos,lastLine,lib.mode)
+            lib.position(song.key(),pos,lastLine,lib.mode,sync=sync)
         }
     }
     override fun onDestroy(){
@@ -477,6 +486,102 @@ class MainActivity : CabinUi(), PlayerService.Events {
             add(glyph(Art.sx_settings,"设置",24){showSettingsMenu()},u(56))
         }
     }
+    private fun sourceComparePanel(song:Song):View{
+        val activeSrc=playingSong ?: song
+        val activeLabel=playingResolver.ifBlank{sourceLabel(activeSrc.source).ifBlank{"未知来源"}}
+        val activeKey=activeSrc.key()
+        return col().apply{
+            background=box(if(day)0xd9ffffff.toInt() else 0x8f141022.toInt(),16)
+            pad(14,12)
+            add(row().apply{
+                add(text("歌源对比",15,paper,true),0,full,1f)
+                add(text("● $activeLabel",13,ink,true).apply{
+                    background=box(glass,20)
+                    pad(9,2)
+                },wrap,u(24))
+            },full,u(28))
+            space(6)
+            val actualDur=service?.getDuration()?.takeIf{it>0}?.div(1000)?:activeSrc.duration
+            val activeLine=listOf(
+                activeSrc.title,
+                activeSrc.artist,
+                if(actualDur>0)timeLabel(actualDur) else ""
+            ).filter{it.isNotBlank()}.joinToString(" · ")
+            add(text("正在播放：$activeLine",12,ink).apply{maxLines=2},full,wrap)
+            space(8)
+            val cands=if(playingCandidates.isNotEmpty())playingCandidates else listOf(activeSrc)
+            val listCol=col()
+            cands.take(6).forEach{c->
+                val isCur=c.key()==activeKey
+                val label=sourceLabel(c.source).ifBlank{c.source}
+                val rowView=row().apply{
+                    background=box(if(isCur)0x38f4a882 else glass,10)
+                    pad(10,6)
+                    add(text(label,12,if(isCur)ink else soft,isCur).apply{maxLines=1},u(46))
+                    add(col().apply{
+                        add(text(c.title,13,if(isCur)paper else paper,isCur).apply{maxLines=1},full,u(18))
+                        add(text(c.artist,11,soft).apply{maxLines=1},full,u(15))
+                    },0,wrap,1f)
+                    if(c.duration>0)add(text(timeLabel(c.duration),11,if(isCur)ink else soft),wrap)
+                    if(!isCur)tap{switchSongSource(song,c)}
+                }
+                listCol.add(rowView,full,u(44))
+                listCol.space(5)
+            }
+            val scroller=ScrollView(this@MainActivity).apply{
+                isVerticalScrollBarEnabled=false
+                addView(listCol,full,wrap)
+            }
+            add(scroller,full,0,1f)
+            space(6)
+            add(pill(if(sourceScanBusy)"正在搜索各音源…" else if(playingCandidates.size<=1)"搜索更多音源" else "重新搜索音源",false){
+                if(!sourceScanBusy)scanCandidates(song)
+            },full,u(32))
+        }
+    }
+    private fun scanCandidates(song:Song){
+        val gen=++sourceScanGen
+        val wantKey=song.key()
+        sourceScanBusy=true;draw()
+        Sources.POOL.execute{
+            val list=runCatching{
+                val found=Sources.searchAll("${song.title} ${song.artist}".trim(),song.artist)
+                found.filter{Sources.relevanceScore(it,song.title,song.artist)>=60}.take(8)
+            }.getOrDefault(emptyList())
+            ui.post{
+                if(isDestroyed || gen!=sourceScanGen)return@post
+                sourceScanBusy=false
+                if(track?.key()!=wantKey){
+                    if(expanded && !driving)draw()
+                    return@post
+                }
+                playingCandidates=list
+                if(list.size<=1)message("暂未找到其他匹配音源")
+                if(expanded && !driving)draw()
+            }
+        }
+    }
+    private fun switchSongSource(displaySong:Song,cand:Song){
+        val token=++playSeq
+        playHint="切换至 ${sourceLabel(cand.source)}…"
+        service?.acquireFocusForLoading()
+        loadingSong=true;draw()
+        Sources.POOL.execute{
+            val r=runCatching{Sources.attempt(cand)}.getOrNull()
+            ui.post{
+                if(token!=playSeq || isDestroyed)return@post
+                if(r!=null && r.ok && r.url.isNotBlank()){
+                    playingSong=r.song ?: cand
+                    playingResolver=r.resolver
+                    start(displaySong,r.url,token)
+                }else{
+                    loadingSong=false;playHint=""
+                    message("${sourceLabel(cand.source)} 无法播放，请换其他音源")
+                    draw()
+                }
+            }
+        }
+    }
     private fun player(body:LinearLayout){
         val song=track
         if(song==null){
@@ -496,14 +601,35 @@ class MainActivity : CabinUi(), PlayerService.Events {
             add(text(playHint.ifBlank{listOf(song.artist,song.album).filter{it.isNotBlank()}.distinct().joinToString("  ·  ")},17,if(playHint.isBlank())paper else ink,false,center),full,u(30))
         }
         if(center)info.add(words,full,wrap)else info.add(words,0,wrap,1f)
-        body.add(info,if(center)full else u(630),wrap)
+        if(!center && !driving){
+            val split=row()
+            val leftCol=col().apply{
+                add(info,full,wrap)
+                if(lyricMode!=3){
+                    space(18)
+                    lyricViews=(if(single)1..1 else 0..2).map{i->
+                        val v=text("",if(i==1)26 else 18,if(i==1)paper else soft,i==1,false)
+                        if(!day)v.setShadowLayer(5f,1f,2f,0x88000000.toInt())
+                        v.tap{expandedLyrics()}
+                        add(v,full,u(if(i==1)42 else 31))
+                        v
+                    }
+                }
+            }
+            split.add(leftCol,0,full,1f)
+            split.space(18)
+            split.add(sourceComparePanel(song),u(290),full)
+            body.add(split,full,0,1f)
+            return
+        }
+        body.add(info,full,wrap)
         if(lyricMode==3)return
-        body.space(if(center)12 else 18)
+        body.space(12)
         lyricViews=(if(single)1..1 else 0..2).map{i->
-            val v=text("",if(i==1)if(center)23 else 26 else 18,if(i==1)paper else soft,i==1,center)
+            val v=text("",if(i==1)23 else 18,if(i==1)paper else soft,i==1,true)
             if(!day)v.setShadowLayer(5f,1f,2f,0x88000000.toInt())
             v.tap{expandedLyrics()}
-            body.add(v,if(center)full else u(650),u(if(i==1)42 else 31))
+            body.add(v,full,u(if(i==1)42 else 31))
             v
         }
     }
@@ -1649,6 +1775,8 @@ class MainActivity : CabinUi(), PlayerService.Events {
     }
     private fun resetPlayer(){
         ++playSeq
+        ++sourceScanGen
+        sourceScanBusy=false
         pending=null
         loadingSong=false
         lyric=null
@@ -1696,7 +1824,10 @@ class MainActivity : CabinUi(), PlayerService.Events {
             requestPermissions(arrayOf(android.Manifest.permission.POST_NOTIFICATIONS),1)
         }
         val oldKey=track?.key()
-        if(oldKey!=s.key()){restoreMs=0;resumeApplied=false}
+        if(oldKey!=s.key()){
+            restoreMs=0;resumeApplied=false
+            playingSong=s;playingResolver=sourceLabel(s.source);playingCandidates=emptyList();sourceScanBusy=false
+        }
         lib.index=index
         lib.settings()
         resetPlayer()
@@ -1711,13 +1842,20 @@ class MainActivity : CabinUi(), PlayerService.Events {
             return
         }
         playHint="正在加载…"
+        // 缓冲/取链期间立即抢占音频焦点，暂停左侧 QQ 音乐等其他音源
+        service?.acquireFocusForLoading()
         loadingSong=true
         draw()
         Sources.POOL.execute {
             val r=runCatching {resolve(s)}.getOrNull()
             ui.post {
                 if(token!=playSeq || isDestroyed)return@post
-                if(r!=null && r.ok)start(s,r.url,token)
+                if(r!=null && r.ok){
+                    playingSong=r.song ?: s
+                    playingResolver=r.resolver
+                    if(r.candidates.isNotEmpty())playingCandidates=r.candidates.toList()
+                    start(s,r.url,token)
+                }
                 else {
                     loadingSong=false;playHint="无法播放，点击重试";draw()
                     val choices=r?.alternatives.orEmpty().filter {it.resolvedUrl.isNotBlank()}
